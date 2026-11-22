@@ -22,4 +22,6 @@ jobs:
 
       - name: Build and test ${{ matrix.service }}
         working-directory: ${{ matrix.service }}
-        run: ./mvnw -B verify
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
