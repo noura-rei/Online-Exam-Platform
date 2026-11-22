@@ -1,0 +1,25 @@
+services:
+  exam-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: exams
+      MYSQL_USER: exam
+      MYSQL_PASSWORD: exam
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+
+  grading-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: grading
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: exam
+    ports:
+      - "5435:5432"
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
