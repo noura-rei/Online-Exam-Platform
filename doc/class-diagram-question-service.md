@@ -23,9 +23,13 @@ classDiagram
             -Instant submittedAt
             -Question question
         }
-        
-        Exam "1" *-- "*" Question : contains
-        Question "1" *-- "*" Answer : receives
+    }
+
+    namespace DTO {
+        class AnswerRequest {
+            -String studentId
+            -String content
+        }
     }
 
     namespace Repository {
@@ -44,20 +48,25 @@ classDiagram
             -ExamRepository examRepository
             -AnswerRepository answerRepository
             -Clock clock
-            +submitAnswer(Long examId, Long questionId, String studentId, String content) Answer
+            +submitAnswer(Long examId, Long questionId, AnswerRequest request) Answer
         }
     }
 
     namespace Controller {
         class QuestionController {
             -QuestionService questionService
-            +submitAnswer(Long examId, Long questionId, RequestDTO request) ResponseEntity
+            +submitAnswer(Long examId, Long questionId, AnswerRequest request) ResponseEntity
         }
     }
 
-    %% Relationships
+    %% Relationships must be outside the namespaces!
+    Exam "1" *-- "*" Question : contains
+    Question "1" *-- "*" Answer : receives
+    
     QuestionService --> ExamRepository : uses
     QuestionService --> AnswerRepository : uses
     QuestionController --> QuestionService : uses
+    
     QuestionService ..> Exam : validates deadline
     QuestionService ..> Answer : creates
+    QuestionController ..> AnswerRequest : receives
