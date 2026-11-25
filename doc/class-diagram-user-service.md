@@ -1,15 +1,15 @@
-@startuml
+# User Service - Class Diagram
 
+Here is the architecture of the User Service:
 
+```plantuml
 @startuml
 title User Service - Class Diagram
-
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
 skinparam shadowing false
 
 package "Entity" {
-
     class User {
         - Long id
         - String firstName
@@ -39,7 +39,6 @@ package "Entity" {
 }
 
 package "DTO" {
-
     class RegisterRequest {
         - String firstName
         - String lastName
@@ -74,7 +73,6 @@ package "DTO" {
 }
 
 package "Repository" {
-
     interface UserRepository {
         + findByEmail(email): Optional<User>
         + existsByEmail(email): boolean
@@ -84,7 +82,6 @@ package "Repository" {
 }
 
 package "Service" {
-
     class UserService {
         - UserRepository userRepository
         - PasswordEncoder passwordEncoder
@@ -111,7 +108,6 @@ package "Service" {
 }
 
 package "Controller" {
-
     class AuthController {
         - UserService userService
         --
@@ -158,5 +154,4 @@ note right of RegisterRequest
   STUDENT accounts only.
   No role field in the request.
 end note
-
 @enduml
