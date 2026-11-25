@@ -1,10 +1,4 @@
 
----
-
-### 2. Sequence Diagram (Validated)
-Your sequence diagram was actually correct, but just in case, here is the clean version to ensure it renders smoothly:
-
-```markdown
 ```mermaid
 sequenceDiagram
     autonumber
