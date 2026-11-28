@@ -1,8 +1,8 @@
-package com.examplatform.exam_service;
+package exam_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-
+import exam_service.web.Dtos.*;
 @SpringBootApplication
 public class ExamServiceApplication {
 

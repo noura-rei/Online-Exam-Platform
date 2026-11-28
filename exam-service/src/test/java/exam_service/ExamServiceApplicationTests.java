@@ -1,4 +1,4 @@
-package com.examplatform.exam_service;
+package exam_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
