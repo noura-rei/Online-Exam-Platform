@@ -1,5 +1,6 @@
-package exam_service;
+package exam_service.web;
 
+import exam_service.domain.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

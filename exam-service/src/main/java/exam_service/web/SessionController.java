@@ -1,5 +1,6 @@
-package exam_service;
+package exam_service.web;
 
+import exam_service.application.ExamSessionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -12,19 +13,19 @@ public class SessionController {
     public SessionController(ExamSessionService service) { this.service = service; }
 
     @PostMapping
-    public ResponseEntity<SessionResponse> start(@RequestBody StartSessionRequest req) {
+    public ResponseEntity<Dtos.SessionResponse> start(@RequestBody Dtos.StartSessionRequest req) {
         var session = service.start(req.examId(), req.studentId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(SessionResponse.from(session));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Dtos.SessionResponse.from(session));
     }
 
     @GetMapping("/{id}")
-    public SessionResponse get(@PathVariable Long id) {            // utile pour reprendre après fermeture
-        return SessionResponse.from(service.get(id));
+    public Dtos.SessionResponse get(@PathVariable Long id) {            // utile pour reprendre après fermeture
+        return Dtos.SessionResponse.from(service.get(id));
     }
 
     @PutMapping("/{id}/answers/{questionId}")
     public ResponseEntity<Void> saveAnswer(@PathVariable Long id, @PathVariable long questionId,
-                                           @RequestBody AnswerRequest req) {
+                                           @RequestBody Dtos.AnswerRequest req) {
         service.saveAnswer(id, questionId, req.value());
         return ResponseEntity.noContent().build();
     }
