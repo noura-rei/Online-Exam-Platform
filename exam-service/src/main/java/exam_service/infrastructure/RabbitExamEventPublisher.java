@@ -1,4 +1,4 @@
-package exam_service;
+package exam_service.infrastructure;
 
 import exam_service.application.ExamEventPublisher;
 import exam_service.domain.ExamSubmittedEvent;

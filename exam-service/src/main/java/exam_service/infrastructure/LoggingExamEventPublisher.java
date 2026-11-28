@@ -1,5 +1,7 @@
-package exam_service;
+package exam_service.infrastructure;
 
+import exam_service.application.ExamEventPublisher;
+import exam_service.domain.ExamSubmittedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

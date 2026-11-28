@@ -1,4 +1,6 @@
-package exam_service;
+package exam_service.application;
+
+import exam_service.domain.Exam;
 
 import java.util.Optional;
 

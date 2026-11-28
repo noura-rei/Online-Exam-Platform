@@ -1,5 +1,8 @@
-package exam_service;
+package exam_service.infrastructure;
 
+import exam_service.application.ExamSessionRepository;
+import exam_service.domain.ExamSession;
+import exam_service.domain.SessionStatus;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package exam_service;
+package exam_service.application;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

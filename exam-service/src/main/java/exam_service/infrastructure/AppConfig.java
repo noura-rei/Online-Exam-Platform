@@ -1,5 +1,6 @@
-package exam_service;
+package exam_service.infrastructure;
 
+import exam_service.domain.ExamSessionFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;

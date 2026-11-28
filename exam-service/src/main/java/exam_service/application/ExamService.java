@@ -1,5 +1,7 @@
-package exam_service;
+package exam_service.application;
 
+import exam_service.domain.Exam;
+import exam_service.domain.ExamNotFoundException;
 import org.springframework.stereotype.Service;
 
 @Service

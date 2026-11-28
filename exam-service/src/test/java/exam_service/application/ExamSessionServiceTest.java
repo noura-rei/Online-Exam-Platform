@@ -1,5 +1,12 @@
-package exam_service;
+package exam_service.application;
 
+import exam_service.domain.Exam;
+import exam_service.domain.ExamSession;
+import exam_service.domain.ExamSessionFactory;
+import exam_service.domain.ExamSubmittedEvent;
+import exam_service.domain.ExamNotFoundException;
+import exam_service.infrastructure.InMemoryExamRepository;
+import exam_service.infrastructure.InMemoryExamSessionRepository;
 import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;

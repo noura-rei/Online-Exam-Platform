@@ -1,7 +1,8 @@
-package exam_service;
+package exam_service.application;
+import exam_service.domain.ExamSession;
+
 import java.util.Optional;
 import java.util.List;
-import java.util.Optional;
 
 public interface ExamSessionRepository {
     ExamSession save(ExamSession session);

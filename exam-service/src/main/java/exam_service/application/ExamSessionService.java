@@ -1,5 +1,11 @@
-package exam_service;
-import java.time.Clock;
+package exam_service.application;
+
+import exam_service.domain.Exam;
+import exam_service.domain.ExamSession;
+import exam_service.domain.ExamSessionFactory;
+import exam_service.domain.ExamSubmittedEvent;
+import exam_service.domain.SessionNotFoundException;
+import exam_service.domain.ExamNotFoundException;
 import org.springframework.stereotype.Service;
 
 @Service

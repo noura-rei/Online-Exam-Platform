@@ -1,5 +1,7 @@
-package exam_service;
+package exam_service.infrastructure;
 
+import exam_service.application.ExamRepository;
+import exam_service.domain.Exam;
 import org.springframework.stereotype.Repository;
 import java.util.Map;
 import java.util.Optional;
