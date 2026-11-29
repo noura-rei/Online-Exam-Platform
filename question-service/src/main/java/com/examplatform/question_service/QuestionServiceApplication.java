@@ -1,13 +1,12 @@
-package com.examplatform.user_service;
+package com.examplatform.question_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class UserServiceApplication {
+public class QuestionServiceApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(UserServiceApplication.class, args);
+		SpringApplication.run(QuestionServiceApplication.class, args);
 	}
-
 }
