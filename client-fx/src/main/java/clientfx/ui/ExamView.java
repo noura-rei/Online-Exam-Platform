@@ -29,24 +29,25 @@ import javafx.util.Duration;
 import java.time.Clock;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class ExamView {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final String COUNTDOWN_STYLE =
-            "-fx-text-fill: white; -fx-font-size: 28px; -fx-font-weight: bold; -fx-font-family: 'Consolas', monospace;";
-    private static final String COUNTDOWN_WARNING =
-            "-fx-text-fill: #FFD166; -fx-font-size: 28px; -fx-font-weight: bold; -fx-font-family: 'Consolas', monospace;";
 
     private final ExamApi api;
     private final SessionInfo session;
     private final Runnable onSubmitted;
     private final ExamTimer timer;
     private final AnswerBuffer buffer = new AnswerBuffer();
+    private final Set<Long> answered = new HashSet<>();
+    private final int totalQuestions;
 
     private final Label countdown = new Label();
     private final Label saveStatus = new Label("Answers are saved automatically every 10 seconds");
+    private final Label progress = new Label();
     private final Label info = new Label();
     private final Button submitButton = new Button("Submit exam");
     private final VBox questionBox = new VBox(16);
@@ -61,37 +62,45 @@ public class ExamView {
         this.session = session;
         this.onSubmitted = onSubmitted;
         this.timer = new ExamTimer(session.deadline(), Clock.systemUTC());
+        this.totalQuestions = questions.size();
         buffer.load(session.answers());                       // answers already saved (resume)
+        answered.addAll(session.answers().keySet());
+        updateProgress();
 
         // ----- header: title and countdown -----
         Label title = new Label("Exam #" + session.examId() + "  -  student #" + session.studentId());
-        title.setStyle("-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold;");
+        title.getStyleClass().add("header-title");
         Label timeLeft = new Label("Time left");
-        timeLeft.setStyle("-fx-text-fill: white;");
+        timeLeft.getStyleClass().add("header-label");
+        countdown.getStyleClass().add("countdown");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox header = new HBox(14, title, spacer, timeLeft, countdown);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.setPadding(new Insets(14));
-        header.setStyle("-fx-background-color: #1F4E79;");
+        header.setPadding(new Insets(14, 20, 14, 20));
+        header.getStyleClass().add("header-bar");
 
         // ----- questions -----
         int number = 1;
         for (QuestionItem q : questions) {
             questionBox.getChildren().add(questionBlock(number++, q));
         }
-        questionBox.setPadding(new Insets(16));
+        questionBox.setPadding(new Insets(20));
         ScrollPane scroll = new ScrollPane(questionBox);
         scroll.setFitToWidth(true);
 
-        // ----- footer: save status and submit -----
+        // ----- footer: save status, progress and submit -----
+        saveStatus.getStyleClass().add("muted");
+        progress.getStyleClass().add("section-title");
         submitButton.setOnAction(e -> confirmAndSubmit());
         Region spacer2 = new Region();
         HBox.setHgrow(spacer2, Priority.ALWAYS);
-        HBox footer = new HBox(14, saveStatus, spacer2, info, submitButton);
+        HBox footer = new HBox(16, saveStatus, spacer2, progress, info, submitButton);
         footer.setAlignment(Pos.CENTER_LEFT);
-        footer.setPadding(new Insets(12));
+        footer.setPadding(new Insets(12, 20, 12, 20));
+        footer.getStyleClass().add("footer-bar");
 
+        root.getStyleClass().add("page");
         root.setTop(header);
         root.setCenter(scroll);
         root.setBottom(footer);
@@ -113,8 +122,8 @@ public class ExamView {
     private VBox questionBlock(int number, QuestionItem q) {
         Label text = new Label(number + ". " + q.text());
         text.setWrapText(true);
-        text.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
-        VBox box = new VBox(6, text);
+        text.getStyleClass().add("question-title");
+        VBox box = new VBox(8, text);
 
         ToggleGroup group = new ToggleGroup();
         for (Choice c : q.choices()) {
@@ -129,18 +138,26 @@ public class ExamView {
         group.selectedToggleProperty().addListener((obs, oldToggle, selected) -> {
             if (selected != null) {
                 buffer.set(q.id(), (String) selected.getUserData());
+                answered.add(q.id());
+                updateProgress();
             }
         });
 
-        box.setPadding(new Insets(10));
-        box.setStyle("-fx-background-color: #F6F8FA; -fx-background-radius: 6;");
+        box.setPadding(new Insets(16));
+        box.getStyleClass().add("question-card");
         return box;
+    }
+
+    private void updateProgress() {
+        progress.setText("Answered " + answered.size() + " / " + totalQuestions);
     }
 
     /** Every second: refresh the countdown, and submit automatically when the time is over. */
     private void tick() {
         countdown.setText(timer.format());
-        countdown.setStyle(timer.isLastMinute() ? COUNTDOWN_WARNING : COUNTDOWN_STYLE);
+        if (timer.isLastMinute() && !countdown.getStyleClass().contains("warning")) {
+            countdown.getStyleClass().add("warning");
+        }
         if (timer.isExpired() && !submitting) {
             submit(true);
         }

@@ -48,9 +48,13 @@ public class MainApp extends Application {
     }
 
     private void show(Parent root, double width, double height) {
-        stage.setScene(new Scene(root, width, height));
+        Scene scene = new Scene(root, width, height);
+        var css = getClass().getResource("/clientfx/style.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        stage.setScene(scene);
     }
-
     public static void main(String[] args) {
         launch(args);
     }
