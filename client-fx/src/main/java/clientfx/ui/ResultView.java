@@ -64,9 +64,9 @@ public class ResultView {
 
         VBox card = new VBox(16, title, statusRow, details, new HBox(10, checkAgain, back));
         card.getStyleClass().add("card");
-        card.setMaxWidth(520);
+        card.setMaxWidth(640);
         root.getStyleClass().add("page");
-        root.setAlignment(Pos.TOP_CENTER);
+        root.setAlignment(Pos.CENTER);
         root.setPadding(new Insets(30));
         root.getChildren().add(card);
         poll.getKeyFrames().add(new KeyFrame(Duration.seconds(2), e -> check()));

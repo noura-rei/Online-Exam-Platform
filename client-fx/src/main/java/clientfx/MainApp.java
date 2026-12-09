@@ -15,18 +15,28 @@ import javafx.stage.Stage;
 public class MainApp extends Application {
     private final ExamApi api = new ExamApi();
     private final QuestionSource questions = new FixedQuestionSource();
-    private Stage stage;
+    private Scene scene;
 
     @Override
-    public void start(Stage primaryStage) {
-        this.stage = primaryStage;
-        primaryStage.setTitle("Online Exam Platform");
-        showStart();
-        primaryStage.show();
+    public void start(Stage stage) {
+        scene = new Scene(new StartView(api, this::onSessionStarted).root(), 1100, 720);
+        var css = getClass().getResource("/clientfx/style.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        stage.setTitle("Online Exam Platform");
+        stage.setMinWidth(900);
+        stage.setMinHeight(620);
+        stage.setScene(scene);
+        stage.show();
+    }
+
+    private void show(Parent root) {
+        scene.setRoot(root);
     }
 
     private void showStart() {
-        show(new StartView(api, this::onSessionStarted).root(), 600, 460);
+        show(new StartView(api, this::onSessionStarted).root());
     }
 
     /** A session already submitted or graded goes straight to the result screen. */
@@ -40,21 +50,13 @@ public class MainApp extends Application {
 
     private void showExam(SessionInfo session) {
         show(new ExamView(api, session, questions.questionsFor(session.examId()),
-                () -> showResult(session)).root(), 780, 600);
+                () -> showResult(session)).root());
     }
 
     private void showResult(SessionInfo session) {
-        show(new ResultView(api, session, this::showStart).root(), 600, 460);
+        show(new ResultView(api, session, this::showStart).root());
     }
 
-    private void show(Parent root, double width, double height) {
-        Scene scene = new Scene(root, width, height);
-        var css = getClass().getResource("/clientfx/style.css");
-        if (css != null) {
-            scene.getStylesheets().add(css.toExternalForm());
-        }
-        stage.setScene(scene);
-    }
     public static void main(String[] args) {
         launch(args);
     }

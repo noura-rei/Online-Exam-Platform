@@ -1,3 +1,9 @@
+.hero { -fx-background-color: linear-gradient(to bottom right, #1F4E79, #1B8A8F); }
+.hero-title { -fx-text-fill: white; -fx-font-size: 42px; -fx-font-weight: bold; }
+.hero-text { -fx-text-fill: rgba(255, 255, 255, 0.9); -fx-font-size: 18px; }
+.hero-feature { -fx-text-fill: white; -fx-font-size: 15px; }
+.question-title { -fx-font-size: 17px; }
+.radio-button { -fx-font-size: 15px; }
 .root {
     -fx-font-family: "Segoe UI";
     -fx-font-size: 14px;
