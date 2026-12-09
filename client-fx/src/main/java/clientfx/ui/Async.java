@@ -44,7 +44,7 @@ public final class Async {
             root = root.getCause();
         }
         if (root instanceof ConnectException || root instanceof HttpTimeoutException) {
-            return "Cannot reach the server. Are the services running?";
+            return "Cannot reach the server. Start the services: docker compose up -d --build rabbitmq exam-service grading-service";
         }
         return t.getClass().getSimpleName() + ": " + t.getMessage();
     }

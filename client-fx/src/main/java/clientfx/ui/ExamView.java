@@ -1,6 +1,7 @@
 package clientfx.ui;
 
 import clientfx.api.ExamApi;
+import javafx.scene.layout.StackPane;
 import clientfx.api.SessionInfo;
 import clientfx.logic.AnswerBuffer;
 import clientfx.logic.ExamTimer;
@@ -85,8 +86,11 @@ public class ExamView {
         for (QuestionItem q : questions) {
             questionBox.getChildren().add(questionBlock(number++, q));
         }
-        questionBox.setPadding(new Insets(20));
-        ScrollPane scroll = new ScrollPane(questionBox);
+        questionBox.setPadding(new Insets(24));
+        questionBox.setMaxWidth(860);
+        StackPane centered = new StackPane(questionBox);
+        centered.setAlignment(Pos.TOP_CENTER);
+        ScrollPane scroll = new ScrollPane(centered);
         scroll.setFitToWidth(true);
 
         // ----- footer: save status, progress and submit -----
