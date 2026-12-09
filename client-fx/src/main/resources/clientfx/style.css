@@ -1,0 +1,66 @@
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+}
+
+.page { -fx-background-color: #EEF2F7; }
+
+.card {
+    -fx-background-color: white;
+    -fx-background-radius: 12;
+    -fx-padding: 24;
+    -fx-effect: dropshadow(gaussian, rgba(31, 78, 121, 0.15), 16, 0, 0, 4);
+}
+
+.title { -fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: #1F4E79; }
+.section-title { -fx-font-weight: bold; -fx-text-fill: #1F4E79; }
+.muted { -fx-text-fill: #6B7A8C; }
+
+.button {
+    -fx-background-color: #1F4E79;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-background-radius: 8;
+    -fx-padding: 9 20;
+    -fx-cursor: hand;
+}
+.button:hover { -fx-background-color: #2A6AA3; }
+.button:disabled { -fx-opacity: 0.45; }
+.button.secondary { -fx-background-color: #E3EAF2; -fx-text-fill: #1F4E79; }
+.button.secondary:hover { -fx-background-color: #D3DEEA; }
+
+.text-field {
+    -fx-background-color: white;
+    -fx-border-color: #C9D3DF;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 7 10;
+}
+.text-field:focused { -fx-border-color: #1B8A8F; }
+
+.header-bar { -fx-background-color: linear-gradient(to right, #1F4E79, #1B8A8F); }
+.header-title { -fx-text-fill: white; -fx-font-size: 17px; -fx-font-weight: bold; }
+.header-label { -fx-text-fill: rgba(255, 255, 255, 0.85); }
+.countdown { -fx-text-fill: white; -fx-font-size: 30px; -fx-font-weight: bold; -fx-font-family: "Consolas"; }
+.countdown.warning { -fx-text-fill: #FFD166; }
+
+.question-card {
+    -fx-background-color: white;
+    -fx-background-radius: 12;
+    -fx-border-color: #DDE5EE;
+    -fx-border-radius: 12;
+}
+.question-title { -fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: #1F2A37; }
+.radio-button:selected { -fx-text-fill: #1B8A8F; -fx-font-weight: bold; }
+
+.footer-bar {
+    -fx-background-color: white;
+    -fx-border-color: #DDE5EE transparent transparent transparent;
+}
+.scroll-pane { -fx-background-color: transparent; }
+.scroll-pane > .viewport { -fx-background-color: transparent; }
+
+.score { -fx-font-size: 60px; -fx-font-weight: bold; -fx-text-fill: #1B8A8F; }
+.status-ok { -fx-text-fill: #1B8A8F; }
+.status-partial { -fx-text-fill: #C2670A; }
+.status-error { -fx-text-fill: #B42318; }

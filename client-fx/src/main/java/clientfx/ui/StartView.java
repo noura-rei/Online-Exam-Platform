@@ -1,5 +1,6 @@
 package clientfx.ui;
 
+import javafx.geometry.Pos;
 import clientfx.api.ExamApi;
 import clientfx.api.SessionInfo;
 import javafx.geometry.Insets;
@@ -21,8 +22,9 @@ public class StartView {
 
     public StartView(ExamApi api, Consumer<SessionInfo> onStarted) {
         Label title = new Label("Online Exam Platform");
-        title.setStyle("-fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: #1F4E79;");
+        title.getStyleClass().add("title");
         Label subtitle = new Label("Enter your identifiers to start, or to resume an exam in progress.");
+        subtitle.getStyleClass().add("muted");
 
         TextField studentId = new TextField("7");
         TextField examId = new TextField("1");
@@ -36,6 +38,7 @@ public class StartView {
         start.setDefaultButton(true);
         Label status = new Label();
         status.setWrapText(true);
+        status.getStyleClass().add("secondary");
 
         start.setOnAction(e -> {
             OptionalLong student = parse(studentId.getText());
@@ -60,10 +63,11 @@ public class StartView {
         });
 
         Label helper = new Label("Teacher helper: create a demo exam (questions 1 and 2)");
-        helper.setStyle("-fx-font-weight: bold;");
+        helper.getStyleClass().add("section-title");
         Spinner<Integer> minutes = new Spinner<>(1, 180, 10);
         minutes.setEditable(true);
         Button create = new Button("Create and publish");
+        create.getStyleClass().add("secondary");
         create.setOnAction(e -> {
             int duration = minutes.getValue();
             create.setDisable(true);
@@ -81,8 +85,13 @@ public class StartView {
         });
         HBox helperRow = new HBox(10, new Label("Duration (minutes)"), minutes, create);
 
-        root.setPadding(new Insets(24));
-        root.getChildren().addAll(title, subtitle, form, start, new Separator(), helper, helperRow, status);
+        VBox card = new VBox(14, title, subtitle, form, start, new Separator(), helper, helperRow, status);
+        card.getStyleClass().add("card");
+        card.setMaxWidth(520);
+        root.getStyleClass().add("page");
+        root.setAlignment(Pos.TOP_CENTER);
+        root.setPadding(new Insets(30));
+        root.getChildren().add(card);
     }
 
     public Parent root() {

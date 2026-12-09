@@ -38,8 +38,7 @@ public class ResultView {
         this.session = session;
 
         Label title = new Label("Exam #" + session.examId() + "  -  student #" + session.studentId());
-        title.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #1F4E79;");
-        spinner.setPrefSize(26, 26);
+        title.getStyleClass().add("title");        spinner.setPrefSize(26, 26);
         HBox statusRow = new HBox(10, spinner, status);
         statusRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -57,14 +56,19 @@ public class ResultView {
         });
 
         Button back = new Button("Back to start");
+        back.getStyleClass().add("secondary");
         back.setOnAction(e -> {
             poll.stop();
             onBack.run();
         });
 
-        root.setPadding(new Insets(24));
-        root.getChildren().addAll(title, statusRow, details, new HBox(10, checkAgain, back));
-
+        VBox card = new VBox(16, title, statusRow, details, new HBox(10, checkAgain, back));
+        card.getStyleClass().add("card");
+        card.setMaxWidth(520);
+        root.getStyleClass().add("page");
+        root.setAlignment(Pos.TOP_CENTER);
+        root.setPadding(new Insets(30));
+        root.getChildren().add(card);
         poll.getKeyFrames().add(new KeyFrame(Duration.seconds(2), e -> check()));
         poll.setCycleCount(Animation.INDEFINITE);
         poll.play();
@@ -101,13 +105,16 @@ public class ResultView {
         status.setText("Your exam has been graded.");
 
         Label score = new Label(String.format(Locale.ROOT, "%.1f / %.1f", result.totalScore(), result.maxScore()));
-        score.setStyle("-fx-font-size: 42px; -fx-font-weight: bold; -fx-text-fill: #1B8A8F;");
+        score.getStyleClass().add("score");
         long percent = result.maxScore() > 0 ? Math.round(100 * result.totalScore() / result.maxScore()) : 0;
         details.getChildren().clear();
         details.getChildren().addAll(score, new Label(percent + " %"));
         for (QuestionScore q : result.questions()) {
-            details.getChildren().add(new Label(String.format(Locale.ROOT,
-                    "Question %d: %.1f / %.1f", q.questionId(), q.earnedPoints(), q.maxPoints())));
+            Label row = new Label(String.format(Locale.ROOT,
+                    "Question %d: %.1f / %.1f", q.questionId(), q.earnedPoints(), q.maxPoints()));
+            row.getStyleClass().add(q.earnedPoints() >= q.maxPoints() ? "status-ok"
+                    : q.earnedPoints() <= 0 ? "status-error" : "status-partial");
+            details.getChildren().add(row);
         }
     }
 
