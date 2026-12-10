@@ -23,7 +23,11 @@ services:
       MYSQL_ROOT_PASSWORD: root
     ports:
       - "3307:3306"
-
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uexam", "-pexam" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   grading-db:
     image: postgres:16
     environment:
@@ -32,7 +36,11 @@ services:
       POSTGRES_PASSWORD: exam
     ports:
       - "5435:5432"
-
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U exam -d grading" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   # ---------- Services ----------
 
   exam-service:
@@ -41,16 +49,28 @@ services:
       - "8082:8082"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_DATASOURCE_URL: jdbc:mysql://exam-db:3306/exams
+      SPRING_DATASOURCE_USERNAME: exam
+      SPRING_DATASOURCE_PASSWORD: exam
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      exam-db:
         condition: service_healthy
 
   grading-service:
     build: ./grading-service
     ports:
-      - "8084:8084"
+      - "8084:8080"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_DATASOURCE_URL: jdbc:postgresql://grading-db:5432/grading
+      SPRING_DATASOURCE_USERNAME: exam
+      SPRING_DATASOURCE_PASSWORD: exam
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      grading-db:
         condition: service_healthy

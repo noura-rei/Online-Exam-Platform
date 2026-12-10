@@ -7,6 +7,7 @@ import clientfx.model.QuestionSource;
 import clientfx.ui.ExamView;
 import clientfx.ui.ResultView;
 import clientfx.ui.StartView;
+import clientfx.ui.teacher.TeacherDashboardView;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -16,10 +17,11 @@ public class MainApp extends Application {
     private final ExamApi api = new ExamApi();
     private final QuestionSource questions = new FixedQuestionSource();
     private Scene scene;
+    private ExamView activeExamView;
 
     @Override
     public void start(Stage stage) {
-        scene = new Scene(new StartView(api, this::onSessionStarted).root(), 1100, 720);
+        scene = new Scene(new StartView(api, this::onSessionStarted, this::showTeacher).root(), 1100, 720);
         var css = getClass().getResource("/clientfx/style.css");
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
@@ -27,6 +29,7 @@ public class MainApp extends Application {
         stage.setTitle("Online Exam Platform");
         stage.setMinWidth(900);
         stage.setMinHeight(620);
+        stage.setOnCloseRequest(event -> stopActiveExam());
         stage.setScene(scene);
         stage.show();
     }
@@ -35,8 +38,21 @@ public class MainApp extends Application {
         scene.setRoot(root);
     }
 
+    private void stopActiveExam() {
+        if (activeExamView != null) {
+            activeExamView.stop();
+            activeExamView = null;
+        }
+    }
+
     private void showStart() {
-        show(new StartView(api, this::onSessionStarted).root());
+        stopActiveExam();
+        show(new StartView(api, this::onSessionStarted, this::showTeacher).root());
+    }
+
+    private void showTeacher() {
+        stopActiveExam();
+        show(new TeacherDashboardView(api, this::showStart).root());
     }
 
     /** A session already submitted or graded goes straight to the result screen. */
@@ -49,11 +65,14 @@ public class MainApp extends Application {
     }
 
     private void showExam(SessionInfo session) {
-        show(new ExamView(api, session, questions.questionsFor(session.examId()),
-                () -> showResult(session)).root());
+        stopActiveExam();
+        activeExamView = new ExamView(api, session, questions.questionsFor(session.examId()),
+                () -> showResult(session));
+        show(activeExamView.root());
     }
 
     private void showResult(SessionInfo session) {
+        stopActiveExam();
         show(new ResultView(api, session, this::showStart).root());
     }
 

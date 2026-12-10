@@ -9,9 +9,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,24 +23,36 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** All HTTP calls to the exam service and the grading service. Blocking: call it from a background thread. */
 public class ExamApi {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private final ObjectMapper mapper = new ObjectMapper();
     private final String examBase;
     private final String gradingBase;
+    private final String questionBase;
+    private volatile String authToken;
 
     public ExamApi() {
-        this(System.getProperty("exam.url", "http://localhost:8082"),
-                System.getProperty("grading.url", "http://localhost:8084"));
+        this(
+                System.getProperty("exam.url", "http://localhost:8082"),
+                System.getProperty("grading.url", "http://localhost:8084"),
+                System.getProperty("question.url", "http://localhost:8081")
+        );
     }
 
     public ExamApi(String examBase, String gradingBase) {
-        this.examBase = examBase;
-        this.gradingBase = gradingBase;
+        this(examBase, gradingBase, System.getProperty("question.url", "http://localhost:8081"));
     }
 
-    /** Teacher helper: creates and publishes an exam with questions 1 and 2. Returns its id. */
+    public ExamApi(String examBase, String gradingBase, String questionBase) {
+        this.examBase = examBase;
+        this.gradingBase = gradingBase;
+        this.questionBase = questionBase;
+    }
+
+    public void setAuthToken(String token) {
+        this.authToken = token;
+    }
+
     public long createDemoExam(int durationMinutes) {
         Instant now = Instant.now();
         ObjectNode body = mapper.createObjectNode();
@@ -55,7 +69,46 @@ public class ExamApi {
         return id;
     }
 
-    /** Starts a session, or returns the existing one (resume). */
+    public long createQuestion(ObjectNode questionPayload) {
+        JsonNode created = readBody(sendChecked(post(questionBase + "/questions", questionPayload)));
+        return created.path("id").asLong();
+    }
+
+    public long createRandomExam(
+            String title,
+            Instant startTime,
+            Instant endTime,
+            int durationMinutes,
+            String tag,
+            Map<String, Integer> quotasByDifficulty,
+            long seed,
+            List<JsonNode> candidates
+    ) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("title", title);
+        body.put("startTime", startTime.toString());
+        body.put("endTime", endTime.toString());
+        body.put("durationMinutes", durationMinutes);
+        if (tag != null && !tag.isBlank()) {
+            body.put("tag", tag.trim());
+        }
+        body.put("seed", seed);
+
+        ObjectNode quotas = body.putObject("quotasByDifficulty");
+        if (quotasByDifficulty != null) {
+            quotasByDifficulty.forEach(quotas::put);
+        }
+
+        ArrayNode candArray = body.putArray("candidates");
+        if (candidates != null) {
+            candidates.forEach(candArray::add);
+        }
+
+        long id = readBody(sendChecked(post(examBase + "/exams/random", body))).get("id").asLong();
+        sendChecked(post(examBase + "/exams/" + id + "/publish", null));
+        return id;
+    }
+
     public SessionInfo startSession(long examId, long studentId) {
         ObjectNode body = mapper.createObjectNode();
         body.put("examId", examId);
@@ -66,11 +119,11 @@ public class ExamApi {
     public void saveAnswer(long sessionId, long questionId, String value) {
         ObjectNode body = mapper.createObjectNode();
         body.put("value", value);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(
                         examBase + "/sessions/" + sessionId + "/answers/" + questionId))
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(write(body)))
+                .PUT(HttpRequest.BodyPublishers.ofString(write(body))))
                 .build();
         sendChecked(request);
     }
@@ -79,11 +132,10 @@ public class ExamApi {
         sendChecked(post(examBase + "/sessions/" + sessionId + "/submit", null));
     }
 
-    /** Empty while the exam is not graded yet (the grading service answers 404). */
     public Optional<ResultInfo> fetchResult(long sessionId) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(gradingBase + "/results/" + sessionId))
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results/" + sessionId))
                 .timeout(Duration.ofSeconds(5))
-                .GET()
+                .GET())
                 .build();
         HttpResponse<String> response = send(request);
         if (response.statusCode() == 404) {
@@ -102,16 +154,53 @@ public class ExamApi {
                 n.get("totalScore").asDouble(), n.get("maxScore").asDouble(), scores));
     }
 
+    public List<ResultInfo> fetchExamResults(long examId) {
+        String encoded = URLEncoder.encode(String.valueOf(examId), StandardCharsets.UTF_8);
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results?examId=" + encoded))
+                .timeout(Duration.ofSeconds(5))
+                .GET())
+                .build();
+        JsonNode root = readBody(sendChecked(request));
+        List<ResultInfo> results = new ArrayList<>();
+        JsonNode list = root.isArray() ? root : root.path("results");
+        for (JsonNode n : list) {
+            List<QuestionScore> scores = new ArrayList<>();
+            for (JsonNode q : n.path("questions")) {
+                scores.add(new QuestionScore(q.get("questionId").asLong(),
+                        q.get("earnedPoints").asDouble(), q.get("maxPoints").asDouble()));
+            }
+            results.add(new ResultInfo(n.get("sessionId").asLong(),
+                    n.get("totalScore").asDouble(), n.get("maxScore").asDouble(), scores));
+        }
+        return results;
+    }
+
+    public String downloadExamResultsCsv(long examId) {
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results/exams/" + examId + "/export.csv"))
+                .timeout(Duration.ofSeconds(10))
+                .GET())
+                .build();
+        return sendChecked(request).body();
+    }
+
     // ---------- helpers ----------
+
+    private HttpRequest.Builder addAuth(HttpRequest.Builder builder) {
+        String token = this.authToken;
+        if (token != null && !token.isBlank()) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return builder;
+    }
 
     private HttpRequest post(String url, JsonNode body) {
         HttpRequest.BodyPublisher publisher = body == null
                 ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(write(body));
-        return HttpRequest.newBuilder(URI.create(url))
+        return addAuth(HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/json")
-                .POST(publisher)
+                .POST(publisher))
                 .build();
     }
 
@@ -140,7 +229,6 @@ public class ExamApi {
             if (n.hasNonNull("error")) return n.get("error").asText();
             if (n.hasNonNull("message")) return n.get("message").asText();
         } catch (IOException ignored) {
-            // not JSON: fall back to the raw body
         }
         return body == null ? "" : body;
     }
@@ -174,11 +262,11 @@ public class ExamApi {
     }
 
     private static Instant parseInstant(JsonNode n) {
-        if (n.isNumber()) {                                   // timestamp as seconds with decimals
+        if (n.isNumber()) {
             double s = n.asDouble();
             long seconds = (long) Math.floor(s);
             return Instant.ofEpochSecond(seconds, (long) ((s - seconds) * 1_000_000_000L));
         }
-        return Instant.parse(n.asText());                     // ISO-8601 string (the usual case)
+        return Instant.parse(n.asText());
     }
 }

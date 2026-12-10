@@ -56,6 +56,22 @@ public class ExamSession {
     public long getStudentId() { return studentId; }
     public Instant getDeadline() { return deadline; }
 
+    public static ExamSession rehydrate(Long id, Long examId, long studentId, Instant deadline,
+                                        Clock clock, SessionStatus status, Map<Long, String> savedAnswers) {
+        ExamSession session = new ExamSession(examId, studentId, deadline, clock);
+        if (id != null) {
+            session.assignId(id);
+        }
+        if (savedAnswers != null) {
+            session.answers.putAll(savedAnswers);
+        }
+        session.state = switch (status) {
+            case IN_PROGRESS -> new InProgressState();
+            case SUBMITTED -> new SubmittedState();
+            case GRADED -> new GradedState();
+        };
+        return session;
+    }
     // réservées aux états (même package)
     void putAnswer(long questionId, String value) { answers.put(questionId, value); }
     void changeState(SessionState newState) { this.state = newState; }
