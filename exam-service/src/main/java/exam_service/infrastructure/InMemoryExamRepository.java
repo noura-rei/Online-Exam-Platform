@@ -2,6 +2,7 @@ package exam_service.infrastructure;
 
 import exam_service.application.ExamRepository;
 import exam_service.domain.Exam;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import java.util.Map;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Repository
+@Profile("inmemory")
 public class InMemoryExamRepository implements ExamRepository {
     private final Map<Long, Exam> store = new ConcurrentHashMap<>();
     private final AtomicLong sequence = new AtomicLong();

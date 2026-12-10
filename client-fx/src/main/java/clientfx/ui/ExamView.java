@@ -1,7 +1,6 @@
 package clientfx.ui;
 
 import clientfx.api.ExamApi;
-import javafx.scene.layout.StackPane;
 import clientfx.api.SessionInfo;
 import clientfx.logic.AnswerBuffer;
 import clientfx.logic.ExamTimer;
@@ -19,11 +18,13 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
@@ -123,29 +124,61 @@ public class ExamView {
         return root;
     }
 
+    public void stop() {
+        clockLine.stop();
+        autosaveLine.stop();
+        for (Map.Entry<Long, String> entry : buffer.pending().entrySet()) {
+            try {
+                api.saveAnswer(session.sessionId(), entry.getKey(), entry.getValue());
+                buffer.markSaved(entry.getKey(), entry.getValue());
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     private VBox questionBlock(int number, QuestionItem q) {
         Label text = new Label(number + ". " + q.text());
         text.setWrapText(true);
         text.getStyleClass().add("question-title");
         VBox box = new VBox(8, text);
 
-        ToggleGroup group = new ToggleGroup();
-        for (Choice c : q.choices()) {
-            RadioButton radio = new RadioButton(c.label());
-            radio.setUserData(c.value());
-            radio.setToggleGroup(group);
-            if (c.value().equals(session.answers().get(q.id()))) {
-                radio.setSelected(true);                       // restore the saved answer
-            }
-            box.getChildren().add(radio);
-        }
-        group.selectedToggleProperty().addListener((obs, oldToggle, selected) -> {
-            if (selected != null) {
-                buffer.set(q.id(), (String) selected.getUserData());
+        if (q.choices().isEmpty()) {
+            TextField numericInput = new TextField();
+            numericInput.setPromptText("Enter numeric answer (e.g. 3.14)");
+            numericInput.setMaxWidth(260);
+            String saved = session.answers().get(q.id());
+            if (saved != null) {
+                numericInput.setText(saved);
                 answered.add(q.id());
-                updateProgress();
             }
-        });
+            numericInput.textProperty().addListener((obs, oldVal, newVal) -> {
+                String trimmed = newVal == null ? "" : newVal.trim();
+                if (!trimmed.isEmpty()) {
+                    buffer.set(q.id(), trimmed);
+                    answered.add(q.id());
+                    updateProgress();
+                }
+            });
+            box.getChildren().add(numericInput);
+        } else {
+            ToggleGroup group = new ToggleGroup();
+            for (Choice c : q.choices()) {
+                RadioButton radio = new RadioButton(c.label());
+                radio.setUserData(c.value());
+                radio.setToggleGroup(group);
+                if (c.value().equals(session.answers().get(q.id()))) {
+                    radio.setSelected(true);                       // restore the saved answer
+                }
+                box.getChildren().add(radio);
+            }
+            group.selectedToggleProperty().addListener((obs, oldToggle, selected) -> {
+                if (selected != null) {
+                    buffer.set(q.id(), (String) selected.getUserData());
+                    answered.add(q.id());
+                    updateProgress();
+                }
+            });
+        }
 
         box.setPadding(new Insets(16));
         box.getStyleClass().add("question-card");

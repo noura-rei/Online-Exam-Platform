@@ -1,11 +1,12 @@
 package exam_service.application;
 
+import exam_service.domain.DeadlinePassedException;
 import exam_service.domain.Exam;
+import exam_service.domain.ExamNotFoundException;
 import exam_service.domain.ExamSession;
 import exam_service.domain.ExamSessionFactory;
 import exam_service.domain.ExamSubmittedEvent;
 import exam_service.domain.SessionNotFoundException;
-import exam_service.domain.ExamNotFoundException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,7 +24,7 @@ public class ExamSessionService {
         this.publisher = publisher;
     }
 
-    /** Démarre une session, ou renvoie celle qui existe déjà (reprise après fermeture du client). */
+    /** Starts a session or returns the existing one for crash/reopen recovery. */
     public ExamSession start(Long examId, long studentId) {
         return sessions.findByExamIdAndStudentId(examId, studentId).orElseGet(() -> {
             Exam exam = exams.findById(examId)
@@ -39,19 +40,26 @@ public class ExamSessionService {
 
     public void saveAnswer(Long sessionId, long questionId, String value) {
         ExamSession session = get(sessionId);
+        if (session.isExpired()) {
+            if (session.submitIfExpired()) {
+                sessions.save(session);
+                publisher.publish(toEvent(session));
+            }
+            throw new DeadlinePassedException("Exam session deadline has passed: " + sessionId);
+        }
         session.saveAnswer(questionId, value);
         sessions.save(session);
     }
 
     public void submit(Long sessionId) {
         ExamSession session = get(sessionId);
-        if (session.submit()) {                 // false si déjà soumise : pas de second événement
+        if (session.submit()) {
             sessions.save(session);
             publisher.publish(toEvent(session));
         }
     }
 
-    /** Soumission automatique des sessions dont l'heure limite est passée. */
+    /** Automatically submits in-progress sessions whose deadline has passed per server Clock. */
     public void submitExpired() {
         for (ExamSession session : sessions.findInProgress()) {
             if (session.submitIfExpired()) {

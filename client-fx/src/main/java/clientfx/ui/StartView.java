@@ -24,10 +24,14 @@ import java.util.function.Consumer;
 public class StartView {
     private final HBox root = new HBox();
 
+
     public StartView(ExamApi api, Consumer<SessionInfo> onStarted) {
-        root.getChildren().addAll(buildHero(), buildFormPanel(api, onStarted));
+        this(api, onStarted, () -> {});
     }
 
+    public StartView(ExamApi api, Consumer<SessionInfo> onStarted, Runnable onOpenTeacher) {
+        root.getChildren().addAll(buildHero(), buildFormPanel(api, onStarted, onOpenTeacher));
+    }
     public Parent root() {
         return root;
     }
@@ -60,7 +64,7 @@ public class StartView {
         return label;
     }
 
-    private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted) {
+    private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted,Runnable onOpenTeacher) {
         Label title = new Label("Welcome");
         title.getStyleClass().add("title");
         Label subtitle = new Label("Enter your identifiers to start, or to resume an exam in progress.");
@@ -76,6 +80,10 @@ public class StartView {
         form.setVgap(12);
         form.addRow(0, new Label("Student id"), studentId);
         form.addRow(1, new Label("Exam id"), examId);
+        //button for the teacher workspace
+        Button teacherBtn = new Button("Open Teacher Workspace");
+        teacherBtn.getStyleClass().add("secondary");
+        teacherBtn.setOnAction(e -> onOpenTeacher.run());
 
         Button start = new Button("Start / resume exam");
         start.setDefaultButton(true);
