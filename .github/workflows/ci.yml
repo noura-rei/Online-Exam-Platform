@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        service: [exam-service, grading-service]
+     matrix:
+  service: [exam-service, grading-service, question-service]
     steps:
       - uses: actions/checkout@v4
 
