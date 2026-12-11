@@ -41,12 +41,36 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+  user-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: exam
+    ports:
+      - "5436:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U exam -d users" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  question-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: questions
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: exam
+    ports:
+      - "5437:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U exam -d questions" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   # ---------- Services ----------
 
   exam-service:
     build: ./exam-service
-    ports:
-      - "8082:8082"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_DATASOURCE_URL: jdbc:mysql://exam-db:3306/exams
@@ -61,8 +85,6 @@ services:
 
   grading-service:
     build: ./grading-service
-    ports:
-      - "8084:8080"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_DATASOURCE_URL: jdbc:postgresql://grading-db:5432/grading
@@ -74,3 +96,42 @@ services:
         condition: service_healthy
       grading-db:
         condition: service_healthy
+
+  user-service:
+    build: ./user-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/users
+      SPRING_DATASOURCE_USERNAME: exam
+      SPRING_DATASOURCE_PASSWORD: exam
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    depends_on:
+      user-db:
+        condition: service_healthy
+
+  question-service:
+    build: ./question-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://question-db:5432/questions
+      SPRING_DATASOURCE_USERNAME: exam
+      SPRING_DATASOURCE_PASSWORD: exam
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    depends_on:
+      question-db:
+        condition: service_healthy
+
+  gateway-service:
+    build: ./gateway-service
+    ports:
+      - "8080:8080"
+    environment:
+      USER_SERVICE_URL: http://user-service:8081
+      QUESTION_SERVICE_URL: http://question-service:8083
+      EXAM_SERVICE_URL: http://exam-service:8082
+      GRADING_SERVICE_URL: http://grading-service:8080
+      GATEWAY_STRIP_API_PREFIX: "true"
+      GATEWAY_JWT_SECRET: ${GATEWAY_JWT_SECRET:?Set GATEWAY_JWT_SECRET to a random value of at least 32 bytes}
+    depends_on:
+      - user-service
+      - question-service
+      - exam-service
+      - grading-service

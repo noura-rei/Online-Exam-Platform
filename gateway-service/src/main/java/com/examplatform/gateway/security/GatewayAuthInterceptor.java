@@ -1,0 +1,70 @@
+package com.examplatform.gateway.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.regex.Pattern;
+
+@Component
+public class GatewayAuthInterceptor implements HandlerInterceptor {
+    public static final String IDENTITY_ATTRIBUTE = VerifiedIdentity.class.getName();
+    private static final Pattern SESSION_RESULT_PATH =
+            Pattern.compile("^/api/results/[^/]+$");
+
+    private final JwtTokenVerifier tokenVerifier;
+
+    public GatewayAuthInterceptor(JwtTokenVerifier tokenVerifier) {
+        this.tokenVerifier = tokenVerifier;
+    }
+
+    @Override
+    public boolean preHandle(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Object handler) {
+        String path = request.getRequestURI();
+        if ("POST".equals(request.getMethod())
+                && "/api/users/auth/login".equals(path)) {
+            return true;
+        }
+
+        String authorization = request.getHeader("Authorization");
+        String bearerPrefix = "Bearer ";
+        if (authorization == null || authorization.length() <= bearerPrefix.length()
+                || !authorization.regionMatches(true, 0, bearerPrefix, 0, bearerPrefix.length())) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return false;
+        }
+
+        VerifiedIdentity identity = tokenVerifier.verify(
+                authorization.substring(bearerPrefix.length()).trim());
+        if (identity == null) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return false;
+        }
+        if ("STUDENT".equals(identity.role()) && !studentMayAccess(request, path)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
+        request.setAttribute(IDENTITY_ATTRIBUTE, identity);
+        return true;
+    }
+
+    private boolean studentMayAccess(HttpServletRequest request, String path) {
+        String method = request.getMethod();
+        if (path.equals("/api/exams/sessions")
+                || path.startsWith("/api/exams/sessions/")) {
+            return "GET".equals(method) || "POST".equals(method) || "PUT".equals(method);
+        }
+        if (path.equals("/api/questions") || path.startsWith("/api/questions/")) {
+            return "GET".equals(method);
+        }
+        if (path.equals("/api/exams") || path.startsWith("/api/exams/")) {
+            return "GET".equals(method);
+        }
+        return "GET".equals(method) && SESSION_RESULT_PATH.matcher(path).matches();
+    }
+}

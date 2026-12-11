@@ -17,10 +17,20 @@ time rules and random exam generation are tested before they are implemented.
 ## Run the platform (demo)
 
 ```bash
-docker compose up -d --build rabbitmq exam-service grading-service
+GATEWAY_JWT_SECRET="replace-with-a-random-secret-at-least-32-bytes-long" docker compose up -d --build
 ```
-- exam-service: http://localhost:8082/health
-- grading-service: http://localhost:8084/health
+PowerShell:
+```powershell
+$env:GATEWAY_JWT_SECRET = "replace-with-a-random-secret-at-least-32-bytes-long"
+docker compose up -d --build
+```
+
+The JavaFX client and external API callers use the gateway at
+http://localhost:8080. Backend HTTP ports are available only inside the Compose
+network. Configure the same `GATEWAY_JWT_SECRET` in the token issuer and gateway.
+The public login route is `POST /api/users/auth/login`.
+
+- Gateway health: http://localhost:8080/health
 - RabbitMQ UI: http://localhost:15672 (guest / guest)
 
 Stop everything with `docker compose down`.
@@ -38,9 +48,9 @@ Unit tests cover successful result retrieval and unknown sessions, and the endpo
 
 ## Run the demo
 
-1. Start Docker Desktop, then the backend:
+1. Start Docker Desktop, then the backend (set `GATEWAY_JWT_SECRET` as above):
    ```bash
-   docker compose up -d --build rabbitmq exam-service grading-service
+   docker compose up -d --build
    ```
 2. Start the JavaFX client:
    ```bash
@@ -49,8 +59,10 @@ Unit tests cover successful result retrieval and unknown sessions, and the endpo
    ```
 3. In the client: create a demo exam, start it as student 7, answer, submit, read the score.
 
-Health checks: http://localhost:8082/health, http://localhost:8084/health. RabbitMQ UI: http://localhost:15672 (guest / guest).
+Health check: http://localhost:8080/health. RabbitMQ UI: http://localhost:15672 (guest / guest).
 Stop everything with `docker compose down`.
 
 ## Known limitations
-In-memory persistence, fixed question list in the client, no authentication, no gateway.
+The user service does not yet issue authentication tokens; the gateway currently
+accepts signed HS256 JWTs with `sub` or `userId`, `role`, and `exp` claims. Configure
+a shared secret of at least 32 bytes before starting the Compose stack.
