@@ -71,6 +71,8 @@ services:
 
   exam-service:
     build: ./exam-service
+    ports:
+      - "8082:8082"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_DATASOURCE_URL: jdbc:mysql://exam-db:3306/exams
@@ -85,6 +87,8 @@ services:
 
   grading-service:
     build: ./grading-service
+    ports:
+      - "8084:8080"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_DATASOURCE_URL: jdbc:postgresql://grading-db:5432/grading
