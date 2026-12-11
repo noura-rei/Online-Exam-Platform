@@ -24,7 +24,6 @@ import java.util.function.Consumer;
 public class StartView {
     private final HBox root = new HBox();
 
-
     public StartView(ExamApi api, Consumer<SessionInfo> onStarted) {
         this(api, onStarted, () -> {});
     }
@@ -32,6 +31,7 @@ public class StartView {
     public StartView(ExamApi api, Consumer<SessionInfo> onStarted, Runnable onOpenTeacher) {
         root.getChildren().addAll(buildHero(), buildFormPanel(api, onStarted, onOpenTeacher));
     }
+
     public Parent root() {
         return root;
     }
@@ -64,7 +64,7 @@ public class StartView {
         return label;
     }
 
-    private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted,Runnable onOpenTeacher) {
+    private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted, Runnable onOpenTeacher) {
         Label title = new Label("Welcome");
         title.getStyleClass().add("title");
         Label subtitle = new Label("Enter your identifiers to start, or to resume an exam in progress.");
@@ -80,13 +80,15 @@ public class StartView {
         form.setVgap(12);
         form.addRow(0, new Label("Student id"), studentId);
         form.addRow(1, new Label("Exam id"), examId);
-        //button for the teacher workspace
-        Button teacherBtn = new Button("Open Teacher Workspace");
-        teacherBtn.getStyleClass().add("secondary");
-        teacherBtn.setOnAction(e -> onOpenTeacher.run());
 
         Button start = new Button("Start / resume exam");
         start.setDefaultButton(true);
+        Button openTeacher = new Button("Open Teacher Workspace");
+        openTeacher.getStyleClass().add("secondary");
+        openTeacher.setOnAction(e -> onOpenTeacher.run());
+        HBox actionRow = new HBox(10, start, openTeacher);
+        actionRow.setAlignment(Pos.CENTER_LEFT);
+
         Label status = new Label();
         status.setWrapText(true);
         setStatus(status, "", "muted");
@@ -143,9 +145,9 @@ public class StartView {
         HBox helperRow = new HBox(10, new Label("Duration (min)"), minutes, create);
         helperRow.setAlignment(Pos.CENTER_LEFT);
 
-        VBox card = new VBox(16, title, subtitle, form, start, new Separator(), helper, helperRow, status);
+        VBox card = new VBox(16, title, subtitle, form, actionRow, new Separator(), helper, helperRow, status);
         card.getStyleClass().add("card");
-        card.setMaxWidth(500);
+        card.setMaxWidth(520);
         card.setMaxHeight(Region.USE_PREF_SIZE);
 
         StackPane panel = new StackPane(card);
