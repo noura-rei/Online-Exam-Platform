@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [exam-service, grading-service, user-service, question-service]
+        service: [exam-service, grading-service, user-service, question-service, gateway-service]
     steps:
       - uses: actions/checkout@v4
 
