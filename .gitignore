@@ -1,5 +1,11 @@
-.idea/
-*.iml
-target/
-*.log
 .env
+target/
+*/target/
+*.class
+*.log
+*.jar
+!**/gradle-wrapper.jar
+.idea/
+*/.idea/
+*.iml
+.DS_Store

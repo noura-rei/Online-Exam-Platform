@@ -17,11 +17,12 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: maven
 
       - name: Build and test ${{ matrix.service }}
         working-directory: ${{ matrix.service }}
         run: |
+          sed -i 's/\r$//' mvnw
           chmod +x mvnw
           ./mvnw -B verify

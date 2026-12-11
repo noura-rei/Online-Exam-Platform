@@ -15,9 +15,10 @@ class DemoDataSeederTest {
 
     @Test
     void seedsAPublishedExamWithIdOne() {
-        ExamService service = new ExamService(new InMemoryExamRepository());
+        InMemoryExamRepository repository = new InMemoryExamRepository();
+        ExamService service = new ExamService(repository);
 
-        new DemoDataSeeder(service, true).run(null);
+        new DemoDataSeeder(service, repository, true).run(null);
 
         Exam exam = service.get(1L);
         assertEquals(List.of(1L, 2L), exam.getQuestionIds());
@@ -27,9 +28,10 @@ class DemoDataSeederTest {
 
     @Test
     void doesNothingWhenDisabled() {
-        ExamService service = new ExamService(new InMemoryExamRepository());
+        InMemoryExamRepository repository = new InMemoryExamRepository();
+        ExamService service = new ExamService(repository);
 
-        new DemoDataSeeder(service, false).run(null);
+        new DemoDataSeeder(service, repository, false).run(null);
 
         assertThrows(ExamNotFoundException.class, () -> service.get(1L));
     }

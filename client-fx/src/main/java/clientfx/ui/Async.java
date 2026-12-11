@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 public final class Async {
     private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "api-worker");
-        t.setDaemon(true);                      // does not keep the JVM alive after the window closes
+        t.setDaemon(true);
         return t;
     });
 
@@ -37,14 +37,21 @@ public final class Async {
 
     public static String describe(Throwable t) {
         if (t instanceof ApiException api) {
-            return "Server answered " + api.status() + ": " + api.getMessage();
+            String detail = (api.getMessage() == null || api.getMessage().isBlank()) ? "" : " " + api.getMessage();
+            return switch (api.status()) {
+                case 401 -> "Authentication required (HTTP 401). Please provide a valid session token and try again.";
+                case 403 -> "Access denied (HTTP 403). Your current role is not authorized for this action.";
+                case 404 -> "The requested examination record was not found (HTTP 404).";
+                case 409 -> "Operation rejected (HTTP 409)." + detail;
+                default -> "Service error (HTTP " + api.status() + ")." + detail;
+            };
         }
         Throwable root = t;
         while (root.getCause() != null) {
             root = root.getCause();
         }
         if (root instanceof ConnectException || root instanceof HttpTimeoutException) {
-            return "Cannot reach the server. Start the services: docker compose up -d --build rabbitmq exam-service grading-service";
+            return "Unable to reach the assessment gateway. Verify that the backend services are running on port 8080.";
         }
         return t.getClass().getSimpleName() + ": " + t.getMessage();
     }

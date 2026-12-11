@@ -29,8 +29,9 @@ public class ExamController {
     public Dtos.ExamResponse publish(@PathVariable Long id) {
         return Dtos.ExamResponse.from(service.publish(id));
     }
-    @GetMapping("/id")
-    public Dtos.ExamResponse get(@PathVariable Long id){
+
+    @GetMapping("/{id}")
+    public Dtos.ExamResponse get(@PathVariable Long id) {
         return Dtos.ExamResponse.from(service.get(id));
     }
 }

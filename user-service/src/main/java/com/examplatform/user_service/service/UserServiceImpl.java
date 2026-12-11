@@ -1,7 +1,9 @@
 package com.examplatform.user_service.service;
-import com.examplatform.user_service.entity.Role;
+
+import com.examplatform.user_service.dto.LoginRequest;
 import com.examplatform.user_service.dto.UserRequest;
 import com.examplatform.user_service.dto.UserResponse;
+import com.examplatform.user_service.entity.Role;
 import com.examplatform.user_service.entity.User;
 import com.examplatform.user_service.repository.UserRepository;
 
@@ -17,10 +19,8 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UserServiceImpl(
-            UserRepository userRepository,
-            PasswordEncoder passwordEncoder) {
-
+    public UserServiceImpl(UserRepository userRepository,
+                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -28,49 +28,60 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse register(UserRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
 
-        // 1. Normalize the email
-        String normalizedEmail = request.getEmail()
-                .trim()
-                .toLowerCase();
         if (request.getRole() == Role.ADMIN) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Administrator accounts cannot be created through public registration"
-            );
+                    "Administrator accounts cannot be created through public registration");
         }
-        // 2. Check whether the email already exists
+
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "A user with this email already exists"
-            );
+                    "A user with this email already exists");
         }
 
-        // 3. Hash the password
-        String hashedPassword =
-                passwordEncoder.encode(request.getPassword());
+        String hashedPassword = passwordEncoder.encode(request.getPassword());
 
-        // 4. Create the User entity
         User user = new User(
                 request.getFirstName().trim(),
                 request.getLastName().trim(),
                 normalizedEmail,
                 hashedPassword,
-                request.getRole()
-        );
+                request.getRole());
 
-        // 5. Save the user in PostgreSQL
-        User savedUser = userRepository.save(user);
+        return toResponse(userRepository.save(user));
+    }
 
-        // 6. Convert the entity into a response DTO
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse login(LoginRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(UserServiceImpl::invalidCredentials);
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw invalidCredentials();
+        }
+
+        return toResponse(user);
+    }
+
+    private static ResponseStatusException invalidCredentials() {
+        // Same message for "unknown email" and "wrong password"
+        return new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    private UserResponse toResponse(User user) {
         return new UserResponse(
-                savedUser.getId(),
-                savedUser.getFirstName(),
-                savedUser.getLastName(),
-                savedUser.getEmail(),
-                savedUser.getRole(),
-                savedUser.getCreatedAt()
-        );
+                user.getId(),
+                user.getFirstName(),
+                user.getLastName(),
+                user.getEmail(),
+                user.getRole(),
+                user.getCreatedAt());
     }
 }

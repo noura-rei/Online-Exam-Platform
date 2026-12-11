@@ -8,6 +8,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.Separator;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
@@ -37,19 +38,24 @@ public class StartView {
     }
 
     private VBox buildHero() {
-        Label brand = new Label("Online Exam Platform");
+        Label kicker = new Label("INSTITUTIONAL ASSESSMENT PORTAL");
+        kicker.getStyleClass().add("hero-kicker");
+
+        Label brand = new Label("Academic Examination System");
         brand.getStyleClass().add("hero-title");
         brand.setWrapText(true);
-        Label tagline = new Label("Timed exams, automatic saving and instant grading.");
+
+        Label tagline = new Label("Secure digital examination delivery with server-authoritative timing, continuous response persistence, and automated evaluation.");
         tagline.getStyleClass().add("hero-text");
         tagline.setWrapText(true);
-        VBox features = new VBox(12,
-                feature("Countdown driven by the server"),
-                feature("Answers saved every 10 seconds"),
-                feature("Resume after closing the client"),
-                feature("Grading in a separate service, through RabbitMQ"));
 
-        VBox hero = new VBox(26, brand, tagline, features);
+        VBox features = new VBox(10,
+                feature("Server-enforced examination deadlines"),
+                feature("Automatic response synchronization every 10 seconds"),
+                feature("Session recovery following disconnection or restart"),
+                feature("Asynchronous grading and structured score reports"));
+
+        VBox hero = new VBox(20, kicker, brand, tagline, features);
         hero.getStyleClass().add("hero");
         hero.setAlignment(Pos.CENTER_LEFT);
         hero.setPadding(new Insets(56));
@@ -64,46 +70,91 @@ public class StartView {
         return label;
     }
 
+
     private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted, Runnable onOpenTeacher) {
-        Label title = new Label("Welcome");
+        Label title = new Label("Candidate & Faculty Access");
         title.getStyleClass().add("title");
-        Label subtitle = new Label("Enter your identifiers to start, or to resume an exam in progress.");
+        Label subtitle = new Label("Sign in with your institutional account to begin an assessment or access the faculty console.");
         subtitle.getStyleClass().add("muted");
         subtitle.setWrapText(true);
 
-        TextField studentId = new TextField("7");
+        TextField email = new TextField();
+        email.setPromptText("name@university.edu");
+        PasswordField password = new PasswordField();
+        password.setPromptText("Password");
+        Button signIn = new Button("Sign In");
+        signIn.setDefaultButton(true);
+
+        TextField studentId = new TextField();
+        studentId.setPromptText("Filled automatically after sign-in");
+        studentId.setEditable(false);
         TextField examId = new TextField("1");
-        studentId.setPrefWidth(280);
-        examId.setPrefWidth(280);
+
+        email.setPrefWidth(300);
+        password.setPrefWidth(300);
+        studentId.setPrefWidth(300);
+        examId.setPrefWidth(300);
+
         GridPane form = new GridPane();
         form.setHgap(14);
         form.setVgap(12);
-        form.addRow(0, new Label("Student id"), studentId);
-        form.addRow(1, new Label("Exam id"), examId);
+        form.addRow(0, new Label("Email"), email);
+        form.addRow(1, new Label("Password"), password);
+        form.addRow(2, new Label("Candidate ID"), studentId);
+        form.addRow(3, new Label("Examination ID"), examId);
 
-        Button start = new Button("Start / resume exam");
-        start.setDefaultButton(true);
-        Button openTeacher = new Button("Open Teacher Workspace");
+        Button start = new Button("Begin / Resume Examination");
+        start.setDisable(true);
+        Button openTeacher = new Button("Faculty Workspace");
         openTeacher.getStyleClass().add("secondary");
-        openTeacher.setOnAction(e -> onOpenTeacher.run());
-        HBox actionRow = new HBox(10, start, openTeacher);
+        openTeacher.setDisable(true);
+        HBox actionRow = new HBox(10, signIn, start, openTeacher);
         actionRow.setAlignment(Pos.CENTER_LEFT);
 
         Label status = new Label();
         status.setWrapText(true);
         setStatus(status, "", "muted");
 
-        start.setOnAction(e -> {
-            OptionalLong student = parse(studentId.getText());
-            OptionalLong exam = parse(examId.getText());
-            if (student.isEmpty() || exam.isEmpty()) {
-                setStatus(status, "Student id and exam id must be numbers.", "status-error");
+        // ---- Sign in ----
+        signIn.setOnAction(e -> {
+            if (email.getText().isBlank() || password.getText().isEmpty()) {
+                setStatus(status, "Enter your email and password.", "status-error");
                 return;
             }
-            long s = student.getAsLong();
+            signIn.setDisable(true);
+            setStatus(status, "Signing in...", "muted");
+            Async.run(() -> api.login(email.getText(), password.getText()),
+                    role -> {
+                        signIn.setDisable(false);
+                        password.clear();
+                        if (api.getUserId() != null) {
+                            studentId.setText(String.valueOf(api.getUserId()));
+                        }
+                        boolean teacher = "TEACHER".equals(role) || "ADMIN".equals(role);
+                        start.setDisable(teacher);          // candidates only
+                        openTeacher.setDisable(!teacher);   // faculty only
+                        setStatus(status, "Signed in as " + role + ".", "status-ok");
+                    },
+                    err -> {
+                        signIn.setDisable(false);
+                        boolean bad = err instanceof ApiException a && a.status() == 401;
+                        setStatus(status, bad ? "Invalid email or password." : Async.describe(err), "status-error");
+                    });
+        });
+
+        openTeacher.setOnAction(e -> onOpenTeacher.run());
+
+        // ---- Start exam ----
+        start.setOnAction(e -> {
+            OptionalLong exam = parse(examId.getText());
+            if (api.getUserId() == null || exam.isEmpty()) {
+                setStatus(status, "Sign in first and enter a valid Examination ID.", "status-error");
+                return;
+            }
+            long s = api.getUserId();
             long x = exam.getAsLong();
             start.setDisable(true);
-            setStatus(status, "Contacting the exam service...", "muted");
+            setStatus(status, "Contacting the examination service...", "muted");
             Async.run(() -> api.startSession(x, s),
                     session -> {
                         start.setDisable(false);
@@ -113,41 +164,49 @@ public class StartView {
                         start.setDisable(false);
                         boolean missing = err instanceof ApiException a && a.status() == 404;
                         setStatus(status, missing
-                                ? "This exam does not exist: the services keep data in memory and lose it on restart. Create a demo exam below."
+                                ? "Examination not found. Verify the Examination ID."
                                 : Async.describe(err), "status-error");
                     });
         });
 
-        Label helper = new Label("Teacher helper: create a demo exam (questions 1 and 2)");
+        // ---- Faculty sample exam ----
+        Label helper = new Label("Faculty Assessment Setup");
         helper.getStyleClass().add("section-title");
-        helper.setWrapText(true);
-        Spinner<Integer> minutes = new Spinner<>(1, 180, 10);
+        Label helperDesc = new Label("Initialize a standard sample examination using pre-configured items.");
+        helperDesc.getStyleClass().add("muted");
+        helperDesc.setWrapText(true);
+
+        Spinner<Integer> minutes = new Spinner<>(1, 180, 30);
         minutes.setEditable(true);
-        minutes.setPrefWidth(110);
-        Button create = new Button("Create and publish");
+        minutes.setPrefWidth(100);
+        Button create = new Button("Create & Publish");
         create.getStyleClass().add("secondary");
         create.setMinWidth(Region.USE_PREF_SIZE);
+        create.disableProperty().bind(openTeacher.disableProperty()); // faculty only
         create.setOnAction(e -> {
             int duration = minutes.getValue();
+            create.disableProperty().unbind();
             create.setDisable(true);
-            setStatus(status, "Creating the demo exam...", "muted");
+            setStatus(status, "Publishing sample examination...", "muted");
             Async.run(() -> api.createDemoExam(duration),
                     id -> {
-                        create.setDisable(false);
+                        create.disableProperty().bind(openTeacher.disableProperty());
                         examId.setText(String.valueOf(id));
-                        setStatus(status, "Demo exam #" + id + " created (" + duration + " min). Click Start.", "status-ok");
+                        setStatus(status, "Examination #" + id + " published (" + duration + " min).", "status-ok");
                     },
                     err -> {
-                        create.setDisable(false);
+                        create.disableProperty().bind(openTeacher.disableProperty());
                         setStatus(status, Async.describe(err), "status-error");
                     });
         });
         HBox helperRow = new HBox(10, new Label("Duration (min)"), minutes, create);
         helperRow.setAlignment(Pos.CENTER_LEFT);
+        VBox setupBox = new VBox(8, helper, helperDesc, helperRow);
+        setupBox.getStyleClass().add("subcard");
 
-        VBox card = new VBox(16, title, subtitle, form, actionRow, new Separator(), helper, helperRow, status);
+        VBox card = new VBox(16, title, subtitle, form, actionRow, new Separator(), setupBox, status);
         card.getStyleClass().add("card");
-        card.setMaxWidth(520);
+        card.setMaxWidth(540);
         card.setMaxHeight(Region.USE_PREF_SIZE);
 
         StackPane panel = new StackPane(card);
@@ -156,6 +215,9 @@ public class StartView {
         HBox.setHgrow(panel, Priority.ALWAYS);
         return panel;
     }
+
+
+
 
     private static void setStatus(Label label, String text, String styleClass) {
         label.getStyleClass().removeAll("muted", "status-ok", "status-error");

@@ -65,6 +65,9 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         if (path.equals("/api/exams") || path.startsWith("/api/exams/")) {
             return "GET".equals(method);
         }
+        if (path.endsWith("/export.csv") || path.startsWith("/api/results/exams/")) {
+            return false;
+        }
         return "GET".equals(method) && SESSION_RESULT_PATH.matcher(path).matches();
     }
 }

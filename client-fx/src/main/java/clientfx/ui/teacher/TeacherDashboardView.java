@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
@@ -25,6 +26,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
@@ -52,23 +55,27 @@ public class TeacherDashboardView {
         this.api = api;
         this.onBack = onBack;
 
-        Button backBtn = new Button("Back to start");
+        Button backBtn = new Button("Return to Portal");
         backBtn.getStyleClass().add("secondary");
         backBtn.setOnAction(e -> onBack.run());
 
-        Label headerTitle = new Label("Teacher Workspace");
+        Label headerTitle = new Label("Faculty Assessment Console");
         headerTitle.getStyleClass().add("header-title");
-        HBox topBar = new HBox(16, headerTitle, backBtn);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox topBar = new HBox(16, headerTitle, spacer, backBtn);
+        topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setPadding(new Insets(14, 20, 14, 20));
         topBar.getStyleClass().add("header-bar");
 
         TabPane tabs = new TabPane(
-                new Tab("Question Editor", buildQuestionEditorTab()),
-                new Tab("Exam Builder & Schedule", buildExamBuilderTab()),
-                new Tab("Results & CSV Export", buildResultsTab())
+                new Tab("Item Bank Authoring", buildQuestionEditorTab()),
+                new Tab("Examination Builder & Schedule", buildExamBuilderTab()),
+                new Tab("Cohort Results & CSV Export", buildResultsTab())
         );
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
+        statusLabel.getStyleClass().add("muted");
         HBox bottomBar = new HBox(statusLabel);
         bottomBar.setPadding(new Insets(10, 20, 10, 20));
         bottomBar.getStyleClass().add("footer-bar");
@@ -94,12 +101,12 @@ public class TeacherDashboardView {
 
         TextField tagField = new TextField("general");
         TextField promptField = new TextField();
-        promptField.setPromptText("Question text...");
+        promptField.setPromptText("Enter formal question statement...");
         TextField choicesField = new TextField("A:Option 1|B:Option 2|C:Option 3");
         TextField correctField = new TextField("A");
         TextField toleranceField = new TextField("0.01");
 
-        Button saveBtn = new Button("Save question");
+        Button saveBtn = new Button("Save Item to Bank");
         saveBtn.setOnAction(e -> {
             ObjectNode payload = MAPPER.createObjectNode();
             payload.put("type", typeBox.getValue());
@@ -125,30 +132,32 @@ public class TeacherDashboardView {
             Async.run(() -> api.createQuestion(payload),
                     id -> {
                         saveBtn.setDisable(false);
-                        statusLabel.setText("Created question #" + id);
+                        statusLabel.setText("Saved question item #" + id + " to the bank.");
                     },
                     err -> {
                         saveBtn.setDisable(false);
-                        statusLabel.setText("Error creating question: " + Async.describe(err));
+                        statusLabel.setText("Unable to save item: " + Async.describe(err));
                     });
         });
 
         GridPane grid = new GridPane();
         grid.setHgap(12);
         grid.setVgap(10);
-        grid.addRow(0, new Label("Type"), typeBox, new Label("Difficulty"), difficultyBox);
-        grid.addRow(1, new Label("Tag"), tagField, new Label("Correct / Expected"), correctField);
+        grid.addRow(0, new Label("Item Type"), typeBox, new Label("Difficulty"), difficultyBox);
+        grid.addRow(1, new Label("Topic Tag"), tagField, new Label("Correct Answer"), correctField);
         grid.addRow(2, new Label("Prompt"), promptField);
-        grid.addRow(3, new Label("Choices (a|b)"), choicesField, new Label("Numeric ± tol"), toleranceField);
+        grid.addRow(3, new Label("Choices (a|b)"), choicesField, new Label("Numeric Tolerance"), toleranceField);
 
         VBox box = new VBox(16, grid, saveBtn);
         box.setPadding(new Insets(24));
         box.getStyleClass().add("card");
-        return new VBox(box);
+        VBox wrapper = new VBox(box);
+        wrapper.setPadding(new Insets(20));
+        return wrapper;
     }
 
     private VBox buildExamBuilderTab() {
-        TextField titleField = new TextField("Midterm Exam");
+        TextField titleField = new TextField("Midterm Examination");
         TextField tagFilterField = new TextField("general");
         TextField seedField = new TextField("42");
         Spinner<Integer> durationSpinner = new Spinner<>(5, 240, 45);
@@ -156,13 +165,13 @@ public class TeacherDashboardView {
         Spinner<Integer> mediumSpinner = new Spinner<>(0, 50, 2);
         Spinner<Integer> hardSpinner = new Spinner<>(0, 50, 1);
 
-        Button createBtn = new Button("Create & publish random exam");
+        Button createBtn = new Button("Create & Publish Assessment");
         createBtn.setOnAction(e -> {
             long seed;
             try {
                 seed = Long.parseLong(seedField.getText().trim());
             } catch (NumberFormatException ex) {
-                statusLabel.setText("Seed must be a valid integer.");
+                statusLabel.setText("Random seed must be a valid integer.");
                 return;
             }
             Map<String, Integer> quotas = new LinkedHashMap<>();
@@ -180,11 +189,11 @@ public class TeacherDashboardView {
             Async.run(() -> api.createRandomExam(title, start, end, duration, tag, quotas, seed, List.of()),
                     examId -> {
                         createBtn.setDisable(false);
-                        statusLabel.setText("Published exam #" + examId + " with seed " + seed);
+                        statusLabel.setText("Published examination #" + examId + " (seed " + seed + ").");
                     },
                     err -> {
                         createBtn.setDisable(false);
-                        statusLabel.setText("Error building exam: " + Async.describe(err));
+                        statusLabel.setText("Unable to publish examination: " + Async.describe(err));
                     });
         });
 
@@ -192,27 +201,30 @@ public class TeacherDashboardView {
         grid.setHgap(12);
         grid.setVgap(10);
         grid.addRow(0, new Label("Title"), titleField, new Label("Duration (min)"), durationSpinner);
-        grid.addRow(1, new Label("Tag filter"), tagFilterField, new Label("Random seed"), seedField);
-        grid.addRow(2, new Label("EASY count"), easySpinner, new Label("MEDIUM count"), mediumSpinner);
-        grid.addRow(3, new Label("HARD count"), hardSpinner);
+        grid.addRow(1, new Label("Topic Tag"), tagFilterField, new Label("Selection Seed"), seedField);
+        grid.addRow(2, new Label("Easy Quota"), easySpinner, new Label("Medium Quota"), mediumSpinner);
+        grid.addRow(3, new Label("Hard Quota"), hardSpinner);
 
         VBox box = new VBox(16, grid, createBtn);
         box.setPadding(new Insets(24));
         box.getStyleClass().add("card");
-        return new VBox(box);
+        VBox wrapper = new VBox(box);
+        wrapper.setPadding(new Insets(20));
+        return wrapper;
     }
 
     private VBox buildResultsTab() {
         TextField examIdField = new TextField("1");
-        Button loadBtn = new Button("Load results & stats");
+        Button loadBtn = new Button("Load Results & Analytics");
         Button exportCsvBtn = new Button("Export CSV");
+        exportCsvBtn.getStyleClass().add("secondary");
 
         CategoryAxis xAxis = new CategoryAxis();
-        xAxis.setLabel("Score Bucket");
+        xAxis.setLabel("Score Range");
         NumberAxis yAxis = new NumberAxis();
-        yAxis.setLabel("Students");
+        yAxis.setLabel("Candidates");
         BarChart<String, Number> chart = new BarChart<>(xAxis, yAxis);
-        chart.setTitle("Score Distribution");
+        chart.setTitle("Cohort Score Distribution");
         chart.setLegendVisible(false);
         chart.setPrefHeight(260);
 
@@ -225,7 +237,7 @@ public class TeacherDashboardView {
             try {
                 examId = Long.parseLong(examIdField.getText().trim());
             } catch (NumberFormatException ex) {
-                statusLabel.setText("Exam ID must be numeric.");
+                statusLabel.setText("Examination ID must be numeric.");
                 return;
             }
             loadBtn.setDisable(true);
@@ -233,11 +245,11 @@ public class TeacherDashboardView {
                     results -> {
                         loadBtn.setDisable(false);
                         renderDistribution(chart, statsArea, results);
-                        statusLabel.setText("Loaded " + results.size() + " result(s) for exam #" + examId);
+                        statusLabel.setText("Loaded " + results.size() + " graded record(s) for examination #" + examId + ".");
                     },
                     err -> {
                         loadBtn.setDisable(false);
-                        statusLabel.setText("Failed to load results: " + Async.describe(err));
+                        statusLabel.setText("Unable to load results: " + Async.describe(err));
                     });
         });
 
@@ -246,11 +258,11 @@ public class TeacherDashboardView {
             try {
                 examId = Long.parseLong(examIdField.getText().trim());
             } catch (NumberFormatException ex) {
-                statusLabel.setText("Exam ID must be numeric.");
+                statusLabel.setText("Examination ID must be numeric.");
                 return;
             }
             FileChooser chooser = new FileChooser();
-            chooser.setTitle("Save Exam Results CSV");
+            chooser.setTitle("Export Examination Results (CSV)");
             chooser.setInitialFileName("exam-" + examId + "-results.csv");
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files", "*.csv"));
             File target = chooser.showSaveDialog(root.getScene() == null ? null : root.getScene().getWindow());
@@ -265,12 +277,10 @@ public class TeacherDashboardView {
                         } catch (IOException ex) {
                             throw new java.io.UncheckedIOException(ex);
                         }
-
                     },
-
                     path -> {
                         exportCsvBtn.setDisable(false);
-                        statusLabel.setText("Exported CSV to " + path);
+                        statusLabel.setText("Exported CSV report to " + path);
                     },
                     err -> {
                         exportCsvBtn.setDisable(false);
@@ -278,7 +288,8 @@ public class TeacherDashboardView {
                     });
         });
 
-        HBox controls = new HBox(10, new Label("Exam ID"), examIdField, loadBtn, exportCsvBtn);
+        HBox controls = new HBox(10, new Label("Examination ID"), examIdField, loadBtn, exportCsvBtn);
+        controls.setAlignment(Pos.CENTER_LEFT);
         VBox box = new VBox(16, controls, chart, statsArea);
         box.setPadding(new Insets(24));
         return box;
@@ -318,14 +329,13 @@ public class TeacherDashboardView {
         chart.getData().setAll(series);
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Submissions graded: ").append(results.size()).append("\nPer-question average:\n");
+        sb.append("Graded submissions: ").append(results.size()).append("\nPer-item average:\n");
         for (Long qId : earnedByQ.keySet()) {
             int n = Math.max(1, countByQ.getOrDefault(qId, 1));
             double avgEarned = earnedByQ.get(qId) / n;
             double avgMax = maxByQ.getOrDefault(qId, 0.0) / n;
-            sb.append(String.format(Locale.ROOT, "  Question #%d: %.2f / %.2f%n", qId, avgEarned, avgMax));
+            sb.append(String.format(Locale.ROOT, "  Item #%d: %.2f / %.2f%n", qId, avgEarned, avgMax));
         }
         statsArea.setText(sb.toString());
     }
 }
-

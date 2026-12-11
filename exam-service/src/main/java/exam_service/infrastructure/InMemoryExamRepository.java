@@ -20,6 +20,9 @@ public class InMemoryExamRepository implements ExamRepository {
         store.put(exam.getId(), exam);
         return exam;
     }
-
+    @Override
+    public boolean existsAny() {
+        return !store.isEmpty();
+    }
     public Optional<Exam> findById(Long id) { return Optional.ofNullable(store.get(id)); }
 }

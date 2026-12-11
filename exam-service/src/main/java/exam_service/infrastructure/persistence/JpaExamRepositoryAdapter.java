@@ -19,6 +19,11 @@ public class JpaExamRepositoryAdapter implements ExamRepository {
     public JpaExamRepositoryAdapter(SpringDataExamJpaRepository jpaRepository) {
         this.jpaRepository = jpaRepository;
     }
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsAny() {
+        return jpaRepository.count() > 0;
+    }
 
     @Override
     @Transactional

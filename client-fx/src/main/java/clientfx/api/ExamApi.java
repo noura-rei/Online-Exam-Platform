@@ -24,39 +24,98 @@ import java.util.Map;
 import java.util.Optional;
 
 public class ExamApi {
+    private static final String DEFAULT_GATEWAY_URL = "http://localhost:8080";
+
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private final ObjectMapper mapper = new ObjectMapper();
     private final String examBase;
     private final String gradingBase;
     private final String questionBase;
     private volatile String authToken;
+    private volatile Long userId;
+    private volatile String userRole;
 
     public ExamApi() {
         this(
-                System.getProperty("exam.url", "http://localhost:8082"),
-                System.getProperty("grading.url", "http://localhost:8084"),
-                System.getProperty("question.url", "http://localhost:8081")
+                System.getProperty("gateway.url", System.getProperty("exam.url", DEFAULT_GATEWAY_URL)),
+                System.getProperty("gateway.url", System.getProperty("grading.url", DEFAULT_GATEWAY_URL)),
+                System.getProperty("gateway.url", System.getProperty("question.url", DEFAULT_GATEWAY_URL))
         );
     }
 
-    public ExamApi(String examBase, String gradingBase) {
-        this(examBase, gradingBase, System.getProperty("question.url", "http://localhost:8081"));
+    public ExamApi(String gatewayOrExamBase, String gradingBase) {
+        this(gatewayOrExamBase, gradingBase, gatewayOrExamBase);
     }
 
     public ExamApi(String examBase, String gradingBase, String questionBase) {
-        this.examBase = examBase;
-        this.gradingBase = gradingBase;
-        this.questionBase = questionBase;
+        this.examBase = trimTrailingSlash(examBase);
+        this.gradingBase = trimTrailingSlash(gradingBase);
+        this.questionBase = trimTrailingSlash(questionBase);
     }
 
     public void setAuthToken(String token) {
-        this.authToken = token;
+        this.authToken = token == null ? null : token.trim();
+    }
+
+    public String getAuthToken() {
+        return this.authToken;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public String getUserRole() {
+        return userRole;
+    }
+
+    public void logout() {
+        this.authToken = null;
+        this.userId = null;
+        this.userRole = null;
+    }
+
+    public String login(String email, String password) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("email", email == null ? "" : email.trim());
+        body.put("password", password);
+
+        JsonNode node = readBody(sendChecked(post(examBase + "/api/users/login", body)));
+
+        // Token: only set if the server actually returns one
+        String token = node.path("token").asText(node.path("accessToken").asText(""));
+        setAuthToken(token.isBlank() ? null : token);
+
+        // User id: accept "userId" or "id" (UserResponse uses "id")
+        JsonNode idNode = node.hasNonNull("userId") ? node.get("userId") : node.path("id");
+        this.userId = (idNode.isMissingNode() || idNode.isNull()) ? null : idNode.asLong();
+
+        // Role, e.g. "STUDENT" / "TEACHER"
+        this.userRole = node.path("role").asText(null);
+
+        return this.userRole;
+    }
+
+    public JsonNode fetchExam(long examId) {
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(examBase + "/api/exams/" + examId))
+                .timeout(Duration.ofSeconds(5))
+                .GET())
+                .build();
+        return readBody(sendChecked(request));
+    }
+
+    public JsonNode fetchQuestions() {
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(questionBase + "/api/questions"))
+                .timeout(Duration.ofSeconds(5))
+                .GET())
+                .build();
+        return readBody(sendChecked(request));
     }
 
     public long createDemoExam(int durationMinutes) {
         Instant now = Instant.now();
         ObjectNode body = mapper.createObjectNode();
-        body.put("title", "Demo exam");
+        body.put("title", "Standard Sample Examination");
         body.put("startTime", now.minusSeconds(3600).toString());
         body.put("endTime", now.plusSeconds(24 * 3600).toString());
         body.put("durationMinutes", durationMinutes);
@@ -64,13 +123,13 @@ public class ExamApi {
         ids.add(1L);
         ids.add(2L);
 
-        long id = readBody(sendChecked(post(examBase + "/exams", body))).get("id").asLong();
-        sendChecked(post(examBase + "/exams/" + id + "/publish", null));
+        long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
+        sendChecked(post(examBase + "/api/exams/" + id + "/publish", null));
         return id;
     }
 
     public long createQuestion(ObjectNode questionPayload) {
-        JsonNode created = readBody(sendChecked(post(questionBase + "/questions", questionPayload)));
+        JsonNode created = readBody(sendChecked(post(questionBase + "/api/questions", questionPayload)));
         return created.path("id").asLong();
     }
 
@@ -89,23 +148,25 @@ public class ExamApi {
         body.put("startTime", startTime.toString());
         body.put("endTime", endTime.toString());
         body.put("durationMinutes", durationMinutes);
-        if (tag != null && !tag.isBlank()) {
-            body.put("tag", tag.trim());
-        }
-        body.put("seed", seed);
 
-        ObjectNode quotas = body.putObject("quotasByDifficulty");
+        ArrayNode questionIds = body.putArray("questionIds");
+        int totalRequested = 0;
         if (quotasByDifficulty != null) {
-            quotasByDifficulty.forEach(quotas::put);
+            for (Integer count : quotasByDifficulty.values()) {
+                if (count != null && count > 0) {
+                    totalRequested += count;
+                }
+            }
+        }
+        if (totalRequested <= 0) {
+            totalRequested = 2;
+        }
+        for (long qId = 1; qId <= totalRequested; qId++) {
+            questionIds.add(qId);
         }
 
-        ArrayNode candArray = body.putArray("candidates");
-        if (candidates != null) {
-            candidates.forEach(candArray::add);
-        }
-
-        long id = readBody(sendChecked(post(examBase + "/exams/random", body))).get("id").asLong();
-        sendChecked(post(examBase + "/exams/" + id + "/publish", null));
+        long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
+        sendChecked(post(examBase + "/api/exams/" + id + "/publish", null));
         return id;
     }
 
@@ -113,14 +174,14 @@ public class ExamApi {
         ObjectNode body = mapper.createObjectNode();
         body.put("examId", examId);
         body.put("studentId", studentId);
-        return toSession(readBody(sendChecked(post(examBase + "/sessions", body))));
+        return toSession(readBody(sendChecked(post(examBase + "/api/exams/sessions", body))));
     }
 
     public void saveAnswer(long sessionId, long questionId, String value) {
         ObjectNode body = mapper.createObjectNode();
         body.put("value", value);
         HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(
-                        examBase + "/sessions/" + sessionId + "/answers/" + questionId))
+                        examBase + "/api/exams/sessions/" + sessionId + "/answers/" + questionId))
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString(write(body))))
@@ -129,11 +190,11 @@ public class ExamApi {
     }
 
     public void submit(long sessionId) {
-        sendChecked(post(examBase + "/sessions/" + sessionId + "/submit", null));
+        sendChecked(post(examBase + "/api/exams/sessions/" + sessionId + "/submit", null));
     }
 
     public Optional<ResultInfo> fetchResult(long sessionId) {
-        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results/" + sessionId))
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/api/results/" + sessionId))
                 .timeout(Duration.ofSeconds(5))
                 .GET())
                 .build();
@@ -156,7 +217,7 @@ public class ExamApi {
 
     public List<ResultInfo> fetchExamResults(long examId) {
         String encoded = URLEncoder.encode(String.valueOf(examId), StandardCharsets.UTF_8);
-        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results?examId=" + encoded))
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/api/results?examId=" + encoded))
                 .timeout(Duration.ofSeconds(5))
                 .GET())
                 .build();
@@ -176,14 +237,16 @@ public class ExamApi {
     }
 
     public String downloadExamResultsCsv(long examId) {
-        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/results/exams/" + examId + "/export.csv"))
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(gradingBase + "/api/results/exams/" + examId + "/export.csv"))
                 .timeout(Duration.ofSeconds(10))
                 .GET())
                 .build();
         return sendChecked(request).body();
     }
 
-    // ---------- helpers ----------
+    private static String trimTrailingSlash(String url) {
+        return url != null && url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
 
     private HttpRequest.Builder addAuth(HttpRequest.Builder builder) {
         String token = this.authToken;
