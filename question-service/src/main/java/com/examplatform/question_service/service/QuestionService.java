@@ -17,4 +17,5 @@ public interface QuestionService {
     QuestionResponse updateQuestion(Long id, QuestionRequest request);
 
     void deleteQuestion(Long id);
+    QuestionAnswerKeyResponse getAnswerKeyById(Long id);
 }

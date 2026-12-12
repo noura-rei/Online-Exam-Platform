@@ -28,21 +28,35 @@ public class JpaExamSessionRepositoryAdapter implements ExamSessionRepository {
     @Override
     @Transactional
     public ExamSession save(ExamSession session) {
-        ExamSessionEntity entity = new ExamSessionEntity(
-                session.getId(),
-                session.getExamId(),
-                session.getStudentId(),
-                session.getDeadline(),
-                session.getStatus(),
-                session.getAnswers()
-        );
+        ExamSessionEntity entity;
+        if (session.getId() != null) {
+            entity = jpaRepository.findById(session.getId())
+                    .orElseGet(() -> new ExamSessionEntity(
+                            session.getId(),
+                            session.getExamId(),
+                            session.getStudentId(),
+                            session.getDeadline(),
+                            session.getStatus(),
+                            session.getAnswers()));
+            entity.setDeadline(session.getDeadline());
+            entity.setStatus(session.getStatus());
+            entity.replaceAnswers(session.getAnswers());
+        } else {
+            entity = new ExamSessionEntity(
+                    null,
+                    session.getExamId(),
+                    session.getStudentId(),
+                    session.getDeadline(),
+                    session.getStatus(),
+                    session.getAnswers());
+        }
+
         ExamSessionEntity saved = jpaRepository.save(entity);
         if (session.getId() == null) {
             session.assignId(saved.getId());
         }
         return toDomain(saved);
     }
-
     @Override
     @Transactional(readOnly = true)
     public Optional<ExamSession> findById(Long id) {

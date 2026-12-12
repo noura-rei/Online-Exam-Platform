@@ -194,4 +194,30 @@ public class QuestionServiceImpl implements QuestionService {
                 question.getUpdatedAt()
         );
     }
+    @Override
+    @Transactional(readOnly = true)
+    public QuestionAnswerKeyResponse getAnswerKeyById(Long id) {
+        Question question = findQuestion(id);
+
+        String correctAnswer;
+        if (question.getType() == QuestionType.SHORT_ANSWER) {
+            correctAnswer = question.getExpectedAnswer();
+        } else {
+            correctAnswer = question.getOptions().stream()
+                    .filter(Option::isCorrect)
+                    .map(Option::getContent)
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.INTERNAL_SERVER_ERROR,
+                            "No correct option configured for question: " + id
+                    ));
+        }
+
+        return new QuestionAnswerKeyResponse(
+                question.getId(),
+                question.getType(),
+                question.getPoints() != null ? question.getPoints().doubleValue() : 0.0,
+                correctAnswer
+        );
+    }
 }

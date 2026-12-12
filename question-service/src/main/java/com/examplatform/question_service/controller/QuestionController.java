@@ -67,4 +67,8 @@ public class QuestionController {
 
         return ResponseEntity.noContent().build();
     }
+    @GetMapping("/{id}/answer-key")
+    public ResponseEntity<QuestionAnswerKeyResponse> getAnswerKey(@PathVariable Long id) {
+        return ResponseEntity.ok(questionService.getAnswerKeyById(id));
+    }
 }

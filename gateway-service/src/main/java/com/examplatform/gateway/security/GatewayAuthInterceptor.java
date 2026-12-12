@@ -26,7 +26,7 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
             Object handler) {
         String path = request.getRequestURI();
         if ("POST".equals(request.getMethod())
-                && "/api/users/auth/login".equals(path)) {
+                && ("/api/users/auth/login".equals(path)|| "/api/users/register".equals(path))) {
             return true;
         }
 
