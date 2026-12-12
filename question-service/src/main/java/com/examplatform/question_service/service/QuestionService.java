@@ -1,4 +1,4 @@
-﻿
+
 package com.examplatform.question_service.service;
 
 import com.examplatform.question_service.dto.QuestionRequest;
