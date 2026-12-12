@@ -41,8 +41,9 @@ public final class Async {
             return switch (api.status()) {
                 case 401 -> "Authentication required (HTTP 401). Please provide a valid session token and try again.";
                 case 403 -> "Access denied (HTTP 403). Your current role is not authorized for this action.";
-                case 404 -> "The requested examination record was not found (HTTP 404).";
-                case 409 -> "Operation rejected (HTTP 409)." + detail;
+                case 404 -> detail.isBlank()
+                        ? "Requested resource was not found (HTTP 404)."
+                        : "Requested resource was not found (HTTP 404)." + detail;                case 409 -> "Operation rejected (HTTP 409)." + detail;
                 default -> "Service error (HTTP " + api.status() + ")." + detail;
             };
         }

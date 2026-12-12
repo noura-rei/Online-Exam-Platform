@@ -2,6 +2,7 @@ package exam_service.infrastructure.persistence;
 
 import exam_service.application.ExamRepository;
 import exam_service.domain.Exam;
+import java.util.List;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
@@ -60,5 +61,12 @@ public class JpaExamRepositoryAdapter implements ExamRepository {
                 entity.getQuestionIds(),
                 entity.getStatus()
         );
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public List<Exam> findAll() {
+        return jpaRepository.findAll().stream()
+                .map(this::toDomain)
+                .toList();
     }
 }

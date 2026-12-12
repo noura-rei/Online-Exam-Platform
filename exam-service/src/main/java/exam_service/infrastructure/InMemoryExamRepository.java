@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.ArrayList;
+import java.util.List;
 
 @Repository
 @Profile("inmemory")
@@ -25,4 +27,8 @@ public class InMemoryExamRepository implements ExamRepository {
         return !store.isEmpty();
     }
     public Optional<Exam> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+    @Override
+    public List<Exam> findAll() {
+        return new ArrayList<>(store.values());
+    }
 }

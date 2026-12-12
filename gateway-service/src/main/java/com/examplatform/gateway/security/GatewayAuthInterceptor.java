@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Component
@@ -12,6 +14,8 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     public static final String IDENTITY_ATTRIBUTE = VerifiedIdentity.class.getName();
     private static final Pattern SESSION_RESULT_PATH =
             Pattern.compile("^/api/results/[^/]+$");
+    private static final Set<String> STAFF_ROLES =
+            Set.of("TEACHER", "INSTRUCTOR", "ADMIN");
 
     private final JwtTokenVerifier tokenVerifier;
 
@@ -25,8 +29,12 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
             HttpServletResponse response,
             Object handler) {
         String path = request.getRequestURI();
-        if ("POST".equals(request.getMethod())
-                && ("/api/users/auth/login".equals(path)|| "/api/users/register".equals(path))) {
+        String method = request.getMethod() == null
+                ? ""
+                : request.getMethod().toUpperCase(Locale.ROOT);
+
+        if ("POST".equals(method)
+                && ("/api/users/auth/login".equals(path) || "/api/users/register".equals(path))) {
             return true;
         }
 
@@ -44,7 +52,17 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return false;
         }
-        if ("STUDENT".equals(identity.role()) && !studentMayAccess(request, path)) {
+
+        String role = identity.role() == null
+                ? ""
+                : identity.role().trim().toUpperCase(Locale.ROOT);
+
+        if ("STUDENT".equals(role)) {
+            if (!studentMayAccess(method, path)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return false;
+            }
+        } else if (!STAFF_ROLES.contains(role)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
@@ -53,8 +71,7 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         return true;
     }
 
-    private boolean studentMayAccess(HttpServletRequest request, String path) {
-        String method = request.getMethod();
+    private boolean studentMayAccess(String method, String path) {
         if (path.equals("/api/exams/sessions")
                 || path.startsWith("/api/exams/sessions/")) {
             return "GET".equals(method) || "POST".equals(method) || "PUT".equals(method);

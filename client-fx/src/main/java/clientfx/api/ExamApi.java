@@ -80,8 +80,7 @@ public class ExamApi {
         body.put("email", email == null ? "" : email.trim());
         body.put("password", password);
 
-        JsonNode node = readBody(sendChecked(post(examBase + "/api/users/login", body)));
-
+        JsonNode node = readBody(sendChecked(post(examBase + "/api/users/auth/login", body)));
         // Token: only set if the server actually returns one
         String token = node.path("token").asText(node.path("accessToken").asText(""));
         setAuthToken(token.isBlank() ? null : token);
