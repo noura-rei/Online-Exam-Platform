@@ -1,13 +1,12 @@
 services:
-
   # ---------- Infrastructure ----------
 
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      - "5672:5672"        # messages (utilisé par les services)
-      - "15672:15672"      # interface web : http://localhost:15672 (guest / guest)
-    healthcheck:           # « prêt » = RabbitMQ répond vraiment, pas seulement « démarré »
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 10s
@@ -23,10 +22,11 @@ services:
     ports:
       - "3307:3306"
     healthcheck:
-      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uexam", "-pexam" ]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uexam", "-pexam"]
       interval: 10s
       timeout: 5s
       retries: 10
+
   grading-db:
     image: postgres:16
     environment:
@@ -34,12 +34,13 @@ services:
       POSTGRES_USER: exam
       POSTGRES_PASSWORD: exam
     ports:
-      - "5435:5432"
+      - "5435:5432" # Change left side (e.g. 15435:5432) if local Postgres uses 5435
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U exam -d grading" ]
+      test: ["CMD-SHELL", "pg_isready -U exam -d grading"]
       interval: 10s
       timeout: 5s
       retries: 10
+
   user-db:
     image: postgres:16
     environment:
@@ -49,10 +50,11 @@ services:
     ports:
       - "5436:5432"
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U exam -d users" ]
+      test: ["CMD-SHELL", "pg_isready -U exam -d users"]
       interval: 10s
       timeout: 5s
       retries: 10
+
   question-db:
     image: postgres:16
     environment:
@@ -62,10 +64,11 @@ services:
     ports:
       - "5437:5432"
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U exam -d questions" ]
+      test: ["CMD-SHELL", "pg_isready -U exam -d questions"]
       interval: 10s
       timeout: 5s
       retries: 10
+
   # ---------- Services ----------
 
   exam-service:
@@ -73,6 +76,7 @@ services:
     ports:
       - "18082:8082"
     environment:
+      SERVER_PORT: 8082
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_DATASOURCE_URL: jdbc:mysql://exam-db:3306/exams
       SPRING_DATASOURCE_USERNAME: exam
@@ -83,6 +87,11 @@ services:
         condition: service_healthy
       exam-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   grading-service:
     build: ./grading-service
@@ -101,10 +110,16 @@ services:
         condition: service_healthy
       grading-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   user-service:
     build: ./user-service
     environment:
+      SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/users
       SPRING_DATASOURCE_USERNAME: exam
       SPRING_DATASOURCE_PASSWORD: exam
@@ -113,10 +128,18 @@ services:
     depends_on:
       user-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   question-service:
     build: ./question-service
+    ports:
+      - "8083:8083"
     environment:
+      SERVER_PORT: 8083
       SPRING_DATASOURCE_URL: jdbc:postgresql://question-db:5432/questions
       SPRING_DATASOURCE_USERNAME: exam
       SPRING_DATASOURCE_PASSWORD: exam
@@ -124,6 +147,11 @@ services:
     depends_on:
       question-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   gateway-service:
     build: ./gateway-service
@@ -137,7 +165,11 @@ services:
       GATEWAY_STRIP_API_PREFIX: "true"
       GATEWAY_JWT_SECRET: ${GATEWAY_JWT_SECRET:?Set GATEWAY_JWT_SECRET to a random value of at least 32 bytes}
     depends_on:
-      - user-service
-      - question-service
-      - exam-service
-      - grading-service
+      user-service:
+        condition: service_healthy
+      question-service:
+        condition: service_healthy
+      exam-service:
+        condition: service_healthy
+      grading-service:
+        condition: service_healthy

@@ -98,7 +98,24 @@ public class ExamApi {
 
         return this.userRole;
     }
+    public List<JsonNode> listExams() {
+        HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(examBase + "/api/exams"))
+                .timeout(Duration.ofSeconds(5))
+                .GET())
+                .build();
+        JsonNode root = readBody(sendChecked(request));
+        List<JsonNode> result = new ArrayList<>();
+        if (root.isArray()) {
+            for (JsonNode item : root) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
 
+    public void publishExam(long examId) {
+        sendChecked(post(examBase + "/api/exams/" + examId + "/publish", null));
+    }
     public JsonNode fetchExam(long examId) {
         HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(examBase + "/api/exams/" + examId))
                 .timeout(Duration.ofSeconds(5))
@@ -135,47 +152,85 @@ public class ExamApi {
             List<JsonNode> candidates
     ) {
         ObjectNode body = mapper.createObjectNode();
-        body.put("title", title);
+        body.put("title", (title == null || title.isBlank()) ? "Examination" : title.trim());
         body.put("startTime", startTime.toString());
         body.put("endTime", endTime.toString());
         body.put("durationMinutes", durationMinutes);
 
-        ArrayNode questionIds = body.putArray("questionIds");
-        int totalRequested = 0;
-        if (quotasByDifficulty != null) {
-            for (Integer count : quotasByDifficulty.values()) {
-                if (count != null && count > 0) {
-                    totalRequested += count;
-                }
-            }
-        }
-        if (totalRequested <= 0) {
-            totalRequested = 2;
-        }
-        List<Long> availableIds = new ArrayList<>();
+        List<JsonNode> sourcePool;
         if (candidates != null) {
-            for (JsonNode q : candidates) {
-                if (q != null && q.hasNonNull("id")) {
-                    availableIds.add(q.get("id").asLong());
-                }
-            }
-        }
-        if (availableIds.isEmpty()) {
+            sourcePool = new ArrayList<>(candidates);
+        } else {
+            sourcePool = new ArrayList<>();
             JsonNode questions = fetchQuestions();
             if (questions.isArray()) {
                 for (JsonNode q : questions) {
-                    if (q.hasNonNull("id")) {
-                        availableIds.add(q.get("id").asLong());
-                    }
+                    sourcePool.add(q);
                 }
             }
         }
 
-        int targetCount = totalRequested > 0 ? Math.min(totalRequested, availableIds.size()) : availableIds.size();
-        List<Long> pool = new ArrayList<>(availableIds);
+        String normalizedTag = tag == null ? "" : tag.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!normalizedTag.isEmpty() && !"general".equals(normalizedTag)) {
+            List<JsonNode> tagFiltered = new ArrayList<>();
+            for (JsonNode q : sourcePool) {
+                String qTag = q.path("tag").asText("").trim().toLowerCase(java.util.Locale.ROOT);
+                if (normalizedTag.equals(qTag)) {
+                    tagFiltered.add(q);
+                }
+            }
+            sourcePool = tagFiltered;
+        }
+
+        if (sourcePool.isEmpty()) {
+            throw new IllegalArgumentException("No questions available matching the selected item type or topic tag.");
+        }
+
         java.util.Random rng = new java.util.Random(seed);
-        while (questionIds.size() < targetCount && !pool.isEmpty()) {
-            questionIds.add(pool.remove(rng.nextInt(pool.size())));
+        ArrayNode questionIds = body.putArray("questionIds");
+        java.util.Set<Long> chosenIds = new java.util.LinkedHashSet<>();
+
+        if (quotasByDifficulty != null && !quotasByDifficulty.isEmpty()) {
+            for (Map.Entry<String, Integer> entry : quotasByDifficulty.entrySet()) {
+                String diff = entry.getKey() == null ? "" : entry.getKey().trim().toUpperCase(java.util.Locale.ROOT);
+                int quota = entry.getValue() == null ? 0 : Math.max(0, entry.getValue());
+                if (quota == 0) {
+                    continue;
+                }
+                List<Long> matchingDiffIds = new ArrayList<>();
+                for (JsonNode q : sourcePool) {
+                    if (q != null && q.hasNonNull("id")) {
+                        long qId = q.get("id").asLong();
+                        String qDiff = q.path("difficulty").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+                        if (!chosenIds.contains(qId) && (diff.isEmpty() || diff.equals(qDiff))) {
+                            matchingDiffIds.add(qId);
+                        }
+                    }
+                }
+                java.util.Collections.shuffle(matchingDiffIds, rng);
+                for (int i = 0; i < Math.min(quota, matchingDiffIds.size()); i++) {
+                    chosenIds.add(matchingDiffIds.get(i));
+                }
+            }
+        }
+
+        // If quotas didn't pick anything (e.g., all 0), include available pool questions deterministically with seed
+        if (chosenIds.isEmpty()) {
+            List<Long> fallbackIds = new ArrayList<>();
+            for (JsonNode q : sourcePool) {
+                if (q != null && q.hasNonNull("id")) {
+                    fallbackIds.add(q.get("id").asLong());
+                }
+            }
+            java.util.Collections.shuffle(fallbackIds, rng);
+            int count = Math.min(5, fallbackIds.size());
+            for (int i = 0; i < count; i++) {
+                chosenIds.add(fallbackIds.get(i));
+            }
+        }
+
+        for (Long id : chosenIds) {
+            questionIds.add(id);
         }
 
         long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();

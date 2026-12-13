@@ -3,10 +3,13 @@ package clientfx.ui;
 import clientfx.api.ApiException;
 import clientfx.api.ExamApi;
 import clientfx.api.SessionInfo;
+import com.fasterxml.jackson.databind.JsonNode;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.Separator;
@@ -21,7 +24,6 @@ import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.OptionalLong;
 import java.util.function.Consumer;
 
 public class StartView {
@@ -89,12 +91,55 @@ public class StartView {
         TextField studentId = new TextField();
         studentId.setPromptText("Filled automatically after sign-in");
         studentId.setEditable(false);
-        TextField examId = new TextField("1");
 
-        email.setPrefWidth(300);
-        password.setPrefWidth(300);
-        studentId.setPrefWidth(300);
-        examId.setPrefWidth(300);
+        ComboBox<ExamOption> examPicker = new ComboBox<>();
+        examPicker.setPromptText("Select an examination");
+        examPicker.setPrefWidth(245);
+
+        Button refreshExamsBtn = new Button("Refresh");
+        refreshExamsBtn.getStyleClass().add("secondary");
+
+        email.setPrefWidth(320);
+        password.setPrefWidth(320);
+        studentId.setPrefWidth(320);
+
+        Label status = new Label();
+        status.setWrapText(true);
+        setStatus(status, "", "muted");
+
+        Runnable loadAvailableExams = () -> Async.run(
+                api::listExams,
+                nodes -> {
+                    ExamOption previous = examPicker.getValue();
+                    List<ExamOption> options = new ArrayList<>();
+                    for (JsonNode n : nodes) {
+                        long id = n.path("id").asLong();
+                        String examTitle = n.path("title").asText("Examination #" + id);
+                        String examStatus = n.path("status").asText("OPEN");
+                        int duration = n.path("durationMinutes").asInt(30);
+                        if (examStatus.isBlank()
+                                || "PUBLISHED".equalsIgnoreCase(examStatus)
+                                || "OPEN".equalsIgnoreCase(examStatus)) {
+                            options.add(new ExamOption(id, examTitle, examStatus, duration));
+                        }
+                    }
+                    examPicker.setItems(FXCollections.observableArrayList(options));
+                    if (previous != null) {
+                        options.stream()
+                                .filter(o -> o.id() == previous.id())
+                                .findFirst()
+                                .ifPresent(examPicker::setValue);
+                    } else if (!options.isEmpty()) {
+                        examPicker.setValue(options.get(0));
+                    }
+                },
+                err -> setStatus(status, "Could not load exams: " + Async.describe(err), "status-error")
+        );
+
+        refreshExamsBtn.setOnAction(e -> loadAvailableExams.run());
+
+        HBox examRow = new HBox(8, examPicker, refreshExamsBtn);
+        examRow.setAlignment(Pos.CENTER_LEFT);
 
         GridPane form = new GridPane();
         form.setHgap(14);
@@ -102,7 +147,7 @@ public class StartView {
         form.addRow(0, new Label("Email"), email);
         form.addRow(1, new Label("Password"), password);
         form.addRow(2, new Label("Candidate ID"), studentId);
-        form.addRow(3, new Label("Examination ID"), examId);
+        form.addRow(3, new Label("Examination"), examRow);
 
         Button start = new Button("Begin / Resume Examination");
         start.setDisable(true);
@@ -111,10 +156,6 @@ public class StartView {
         openTeacher.setDisable(true);
         HBox actionRow = new HBox(10, signIn, start, openTeacher);
         actionRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label status = new Label();
-        status.setWrapText(true);
-        setStatus(status, "", "muted");
 
         // ---- Sign in ----
         signIn.setOnAction(e -> {
@@ -135,6 +176,7 @@ public class StartView {
                         start.setDisable(teacher);          // candidates only
                         openTeacher.setDisable(!teacher);   // faculty only
                         setStatus(status, "Signed in as " + role + ".", "status-ok");
+                        loadAvailableExams.run();
                     },
                     err -> {
                         signIn.setDisable(false);
@@ -147,13 +189,13 @@ public class StartView {
 
         // ---- Start exam ----
         start.setOnAction(e -> {
-            OptionalLong exam = parse(examId.getText());
-            if (api.getUserId() == null || exam.isEmpty()) {
-                setStatus(status, "Sign in first and enter a valid Examination ID.", "status-error");
+            ExamOption selected = examPicker.getValue();
+            if (api.getUserId() == null || selected == null) {
+                setStatus(status, "Sign in first and select an examination.", "status-error");
                 return;
             }
             long s = api.getUserId();
-            long x = exam.getAsLong();
+            long x = selected.id();
             start.setDisable(true);
             setStatus(status, "Contacting the examination service...", "muted");
             Async.run(() -> api.startSession(x, s),
@@ -165,7 +207,7 @@ public class StartView {
                         start.setDisable(false);
                         boolean missing = err instanceof ApiException a && a.status() == 404;
                         setStatus(status, missing
-                                ? "Examination not found. Verify the Examination ID."
+                                ? "Examination not found. Refresh and pick another examination."
                                 : Async.describe(err), "status-error");
                     });
         });
@@ -215,8 +257,8 @@ public class StartView {
             Async.run(() -> api.createAndPublishExam(customTitle, duration, parsedIds),
                     id -> {
                         create.disableProperty().bind(openTeacher.disableProperty());
-                        examId.setText(String.valueOf(id));
                         setStatus(status, "Examination #" + id + " published (" + duration + " min).", "status-ok");
+                        loadAvailableExams.run();
                     },
                     err -> {
                         create.disableProperty().bind(openTeacher.disableProperty());
@@ -270,11 +312,22 @@ public class StartView {
         label.setText(text);
     }
 
-    private static OptionalLong parse(String text) {
-        try {
-            return OptionalLong.of(Long.parseLong(text.trim()));
-        } catch (NumberFormatException e) {
-            return OptionalLong.empty();
+    private record ExamOption(long id, String title, String status, int durationMinutes) {
+        private String formattedStatus() {
+            if (status == null || status.isBlank()) {
+                return "Open";
+            }
+            return switch (status.trim().toUpperCase(java.util.Locale.ROOT)) {
+                case "PUBLISHED" -> "Published";
+                case "OPEN" -> "Open";
+                default -> status.trim().substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                        + status.trim().substring(1).toLowerCase(java.util.Locale.ROOT);
+            };
+        }
+
+        @Override
+        public String toString() {
+            return title + " — " + formattedStatus() + " · " + durationMinutes + " min";
         }
     }
 }
