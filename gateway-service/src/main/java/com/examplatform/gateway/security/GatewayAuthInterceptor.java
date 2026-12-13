@@ -33,8 +33,7 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
                 ? ""
                 : request.getMethod().toUpperCase(Locale.ROOT);
 
-        if ("POST".equals(method)
-                && ("/api/users/auth/login".equals(path) || "/api/users/register".equals(path))) {
+        if ("POST".equals(method) && "/api/users/auth/login".equals(path)) {
             return true;
         }
 
@@ -67,6 +66,12 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
+        // Only an administrator creates accounts.
+        if (path.startsWith("/api/users/register") && !"ADMIN".equals(role)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
         request.setAttribute(IDENTITY_ATTRIBUTE, identity);
         return true;
     }
@@ -77,7 +82,8 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
             return "GET".equals(method) || "POST".equals(method) || "PUT".equals(method);
         }
         if (path.equals("/api/questions") || path.startsWith("/api/questions/")) {
-            return "GET".equals(method);
+            // Students read questions, never the answer keys.
+            return "GET".equals(method) && path.matches("^/api/questions(/\\d+)?$");
         }
         if (path.equals("/api/exams") || path.startsWith("/api/exams/")) {
             return "GET".equals(method);

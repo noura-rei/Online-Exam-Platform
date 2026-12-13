@@ -62,4 +62,9 @@ public class UserController {
             @Valid @RequestBody GroupMembersRequest request) {
         return ResponseEntity.ok(userService.addMembers(groupId, request));
     }
+    @PostMapping
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest request) {
+        UserResponse created = userService.createUser(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
 }

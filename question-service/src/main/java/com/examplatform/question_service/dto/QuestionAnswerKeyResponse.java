@@ -6,6 +6,7 @@ public record QuestionAnswerKeyResponse(
         long questionId,
         QuestionType type,
         double points,
-        String correctAnswer
+        String correctAnswer,
+        double tolerance
 ) {
 }
