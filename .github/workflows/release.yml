@@ -1,0 +1,31 @@
+name: Release JavaFX Client
+on:
+  push:
+    tags:
+      - 'v*' # Se déclenche quand tu crées un tag comme v1.0.0
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build Installer with jpackage
+        working-directory: ./client-fx
+        run: |
+          mvn clean package
+          mvn jpackage:jpackage
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            client-fx/target/dist/*.msi
+            docker-compose.yml
+          draft: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
