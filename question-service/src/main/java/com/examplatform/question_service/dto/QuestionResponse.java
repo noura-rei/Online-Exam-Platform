@@ -15,6 +15,7 @@ public record QuestionResponse(
         Integer points,
         List<OptionResponse> options,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String tag
 ) {
 }

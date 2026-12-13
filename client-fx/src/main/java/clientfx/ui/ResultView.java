@@ -26,9 +26,9 @@ public class ResultView {
     private final ExamApi api;
     private final SessionInfo session;
     private final VBox root = new VBox(16);
-    private final Label status = new Label("Submission recorded. Evaluation is in progress...");
+    private final Label status = new Label("Exam submitted. Grading is in progress...");
     private final ProgressIndicator spinner = new ProgressIndicator();
-    private final Button checkAgain = new Button("Refresh Status");
+    private final Button checkAgain = new Button("Check again");
     private final VBox details = new VBox(8);
     private final Timeline poll = new Timeline();
     private int attempts = 0;
@@ -38,13 +38,8 @@ public class ResultView {
         this.api = api;
         this.session = session;
 
-        Label title = new Label("Examination Score Report");
+        Label title = new Label("Your result");
         title.getStyleClass().add("title");
-        Label meta = new Label("Examination #" + session.examId()
-                + "  \u2022  Candidate #" + session.studentId()
-                + "  \u2022  Session #" + session.sessionId());
-        meta.getStyleClass().add("muted");
-
         spinner.setPrefSize(24, 24);
         HBox statusRow = new HBox(10, spinner, status);
         statusRow.setAlignment(Pos.CENTER_LEFT);
@@ -57,19 +52,19 @@ public class ResultView {
             spinner.setManaged(true);
             checkAgain.setVisible(false);
             checkAgain.setManaged(false);
-            status.setText("Checking evaluation status...");
+            status.setText("Checking the grading...");
             poll.play();
             check();
         });
 
-        Button back = new Button("Return to Portal");
+        Button back = new Button("Back to exams");
         back.getStyleClass().add("secondary");
         back.setOnAction(e -> {
             poll.stop();
             onBack.run();
         });
 
-        VBox card = new VBox(16, title, meta, new Separator(), statusRow, details, new HBox(10, checkAgain, back));
+        VBox card = new VBox(16, title, new Separator(), statusRow, details, new HBox(10, checkAgain, back));
         card.getStyleClass().add("card");
         card.setMaxWidth(640);
         root.getStyleClass().add("page");
@@ -101,7 +96,7 @@ public class ResultView {
                 },
                 err -> {
                     inFlight = false;
-                    status.setText("Unable to retrieve score report: " + Async.describe(err));
+                    status.setText("Unable to load your result. " + Async.describe(err));
                 });
     }
 
@@ -109,19 +104,25 @@ public class ResultView {
         poll.stop();
         spinner.setVisible(false);
         spinner.setManaged(false);
-        status.setText("Evaluation complete.");
+        status.setText("Grading complete.");
 
         Label score = new Label(String.format(Locale.ROOT, "%.1f / %.1f", result.totalScore(), result.maxScore()));
         score.getStyleClass().add("score");
         long percent = result.maxScore() > 0 ? Math.round(100 * result.totalScore() / result.maxScore()) : 0;
-        Label pctLabel = new Label("Overall Score: " + percent + "%");
+        Label pctLabel = new Label("Score: " + percent + "%");
         pctLabel.getStyleClass().add("section-title");
 
         details.getChildren().clear();
-        details.getChildren().addAll(score, pctLabel, new Separator());
+        javafx.scene.control.ProgressBar bar = new javafx.scene.control.ProgressBar(percent / 100.0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.getStyleClass().add(percent >= 70 ? "good" : percent >= 50 ? "medium" : "low");
+        score.setStyle("-fx-font-size: 48px;");
+        details.getChildren().addAll(score, pctLabel, bar, new Separator());
+        int number = 1;
         for (QuestionScore q : result.questions()) {
             Label row = new Label(String.format(Locale.ROOT,
-                    "Item #%d  \u2014  %.1f / %.1f pts", q.questionId(), q.earnedPoints(), q.maxPoints()));
+                    "%s  Question %d: %.1f / %.1f points",
+                    q.earnedPoints() >= q.maxPoints() ? "\u2714" : q.earnedPoints() <= 0 ? "\u2718" : "\u25D0", number++, q.earnedPoints(), q.maxPoints()));
             row.getStyleClass().add(q.earnedPoints() >= q.maxPoints() ? "status-ok"
                     : q.earnedPoints() <= 0 ? "status-error" : "status-partial");
             details.getChildren().add(row);
@@ -132,7 +133,7 @@ public class ResultView {
         poll.stop();
         spinner.setVisible(false);
         spinner.setManaged(false);
-        status.setText("Evaluation is still processing. Please refresh in a moment.");
+        status.setText("Grading is taking longer than usual. Check again in a moment.");
         checkAgain.setVisible(true);
         checkAgain.setManaged(true);
     }

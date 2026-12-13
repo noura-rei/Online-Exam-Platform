@@ -1,17 +1,21 @@
 package clientfx.ui.teacher;
-
+import javafx.scene.layout.StackPane;
 import clientfx.api.ExamApi;
 import clientfx.api.QuestionScore;
 import clientfx.api.ResultInfo;
 import clientfx.ui.Async;
+import clientfx.ui.Header;
+import javafx.geometry.Pos;
+import javafx.scene.control.ScrollPane;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
@@ -21,753 +25,532 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.SelectionMode;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.cell.CheckBoxListCell;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 public class TeacherDashboardView {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String ALL_TOPICS = "All topics";
+    private static final List<String> LEVELS = List.of("EASY", "MEDIUM", "HARD");
 
     private final ExamApi api;
-    private final Runnable onBack;
     private final BorderPane root = new BorderPane();
-    private final Label statusLabel = new Label("Ready");
-    private final ListView<String> examsListView = new ListView<>();
-    private final List<JsonNode> loadedExams = new ArrayList<>();
+    private final Label status = new Label();
 
-    private record BankQuestionItem(long id, String type, String difficulty, String tag, String content) {
+    private final ListView<BankItem> bank = new ListView<>();
+    private final ComboBox<String> topicFilter = new ComboBox<>();
+    private final Label available = new Label();
+    private final ListView<String> examList = new ListView<>();
+    private final ComboBox<ExamItem> resultExam = new ComboBox<>(); // <--- MAKE SURE THIS IS HERE
+    private final Label questionCount = new Label("0");
+    private final Label examCount = new Label("0");
+
+    /** One question of the bank, with its own checkbox state. */
+    private static final class BankItem {
+        private final long id;
+        private final String type;
+        private final String level;
+        private final String topic;
+        private final String text;
+        private final BooleanProperty selected = new SimpleBooleanProperty();
+
+        private BankItem(JsonNode q) {
+            id = q.path("id").asLong();
+            type = q.path("type").asText();
+            level = q.path("difficulty").asText();
+            String tag = q.path("tag").asText("").trim();
+            topic = tag.isEmpty() || "null".equals(tag) ? "general" : tag.toLowerCase(Locale.ROOT);
+            text = q.path("content").asText();
+        }
+
         @Override
         public String toString() {
-            String shortPrompt = content.length() > 75 ? content.substring(0, 72) + "..." : content;
-            return type + " · " + difficulty + " · " + tag + " — " + shortPrompt;
+            return text + "   (" + typeName(type) + ", " + level.toLowerCase(Locale.ROOT) + ", " + topic + ")";
         }
     }
 
-    public TeacherDashboardView(ExamApi api, Runnable onBack) {
+    private record ExamItem(long id, String title, int minutes) {
+        @Override
+        public String toString() {
+            return "Exam " + id + ": " + title + " (" + minutes + " min)";
+        }
+    }
+
+    public TeacherDashboardView(ExamApi api, Runnable onSignOut) {
         this.api = api;
-        this.onBack = onBack;
-
-        Button backBtn = new Button("Return to Portal");
-        backBtn.getStyleClass().add("secondary");
-        backBtn.setMinWidth(Region.USE_PREF_SIZE);
-        backBtn.setOnAction(e -> this.onBack.run());
-
-        Label headerTitle = new Label("Faculty Assessment Console");
-        headerTitle.getStyleClass().add("header-title");
-        headerTitle.setMinWidth(Region.USE_PREF_SIZE);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        HBox topBar = new HBox(16, headerTitle, spacer, backBtn);
-        topBar.setAlignment(Pos.CENTER_LEFT);
-        topBar.setPadding(new Insets(14, 20, 14, 20));
-        topBar.getStyleClass().add("header-bar");
-
         TabPane tabs = new TabPane(
-                new Tab("Item Bank Authoring", wrapInScroll(buildQuestionEditorTab())),
-                new Tab("Examination Builder & Schedule", wrapInScroll(buildExamBuilderTab())),
-                new Tab("Cohort Results & CSV Export", wrapInScroll(buildResultsTab()))
-        );
+                new Tab("Questions", scroll(buildQuestionTab())),
+                new Tab("Create exam", scroll(buildExamTab())),
+                new Tab("Results", scroll(buildResultsTab())));
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-
-        statusLabel.getStyleClass().add("muted");
-        statusLabel.setWrapText(true);
-        HBox bottomBar = new HBox(statusLabel);
-        bottomBar.setPadding(new Insets(10, 20, 10, 20));
-        bottomBar.getStyleClass().add("footer-bar");
+        status.setWrapText(true);
+        HBox footer = new HBox(status);
+        footer.setPadding(new Insets(10, 20, 10, 20));
+        footer.getStyleClass().add("footer-bar");
 
         root.getStyleClass().add("page");
-        root.setTop(topBar);
-        root.setCenter(tabs);
-        root.setBottom(bottomBar);
+        root.setTop(Header.of("Teacher space", api.getUserName(), api.getUserRole(), onSignOut));
+        HBox stats = new HBox(12, stat(questionCount, "Questions in the bank"), stat(examCount, "Exams"));
+        stats.setPadding(new Insets(14, 20, 0, 20));
+        // Wrap stats and tabs in a VBox
+        VBox centerContent = new VBox(20, stats, tabs);
+        centerContent.setAlignment(Pos.TOP_CENTER);
+        centerContent.setPadding(new Insets(20));
 
-        refreshExamsList();
+        // Wrap that in a StackPane to force horizontal centering
+        StackPane wrapper = new StackPane(centerContent);
+        ScrollPane scroll = new ScrollPane(wrapper);
+        scroll.setFitToWidth(true);
+        scroll.setStyle("-fx-background-color: transparent;"); // Make scroll background invisible
+
+        root.setCenter(scroll);
+        root.setBottom(footer);
+        loadBank();
+        loadExams();
     }
 
     public Parent root() {
         return root;
     }
 
-    private static ScrollPane wrapInScroll(Parent content) {
-        ScrollPane scroll = new ScrollPane(content);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        return scroll;
+    private static ScrollPane scroll(Node content) {
+        StackPane wrapper = new StackPane(content);
+        wrapper.setPadding(new Insets(30));
+        wrapper.setAlignment(Pos.TOP_CENTER);
+        ScrollPane pane = new ScrollPane(wrapper);
+        pane.setFitToWidth(true);
+        pane.setStyle("-fx-background-color: transparent;");
+        return pane;
     }
 
-    private static String formatStatusLabel(String rawStatus) {
-        if (rawStatus == null || rawStatus.isBlank()) {
-            return "Scheduled";
-        }
-        String status = rawStatus.trim();
-        return status.substring(0, 1).toUpperCase(Locale.ROOT)
-                + status.substring(1).toLowerCase(Locale.ROOT);
+    private static VBox card(Node... children) {
+        VBox box = new VBox(14, children);
+        box.getStyleClass().add("card");
+        box.setMaxWidth(920);
+        return box;
     }
 
-    private static List<JsonNode> toQuestionList(JsonNode arrayNode) {
-        List<JsonNode> list = new ArrayList<>();
-        if (arrayNode != null && arrayNode.isArray()) {
-            for (JsonNode item : arrayNode) {
-                if (item != null) {
-                    list.add(item);
-                }
-            }
-        }
-        return list;
+    private static VBox stat(Label value, String caption) {
+        value.getStyleClass().add("kpi-value");
+        Label label = new Label(caption);
+        label.getStyleClass().add("kpi-label");
+        VBox box = new VBox(2, value, label);
+        box.getStyleClass().add("kpi-card");
+        box.setPrefWidth(220);
+        return box;
     }
 
-    private void refreshExamsList() {
-        Async.run(
-                api::listExams,
-                exams -> {
-                    loadedExams.clear();
-                    loadedExams.addAll(exams);
-                    List<String> labels = new ArrayList<>();
-                    for (JsonNode ex : exams) {
-                        String title = ex.path("title").asText("Untitled Examination").trim();
-                        String statusText = formatStatusLabel(ex.path("status").asText(""));
-                        int dur = ex.path("durationMinutes").asInt();
-                        labels.add(title + " — " + statusText + " · " + dur + " min");
-                    }
-                    examsListView.setItems(FXCollections.observableArrayList(labels));
-                },
-                err -> statusLabel.setText("Unable to load examinations: " + Async.describe(err))
-        );
+    private static Label section(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("section-title");
+        return label;
     }
 
-    private VBox buildQuestionEditorTab() {
-        ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList(
-                "MCQ", "TRUE_FALSE", "SHORT_NUMERIC"));
-        typeBox.setValue("MCQ");
-        typeBox.setMaxWidth(Double.MAX_VALUE);
-
-        ComboBox<String> difficultyBox = new ComboBox<>(FXCollections.observableArrayList(
-                "EASY", "MEDIUM", "HARD"));
-        difficultyBox.setValue("MEDIUM");
-        difficultyBox.setMaxWidth(Double.MAX_VALUE);
-
-        TextField tagField = new TextField("general");
-        TextField promptField = new TextField();
-        promptField.setPromptText("Enter formal question statement...");
-        TextField choicesField = new TextField("A:Option 1|B:Option 2|C:Option 3");
-        TextField correctField = new TextField("A");
-        TextField toleranceField = new TextField("0.01");
-
-        Runnable syncTypeState = () -> {
-            String type = typeBox.getValue();
-            String current = correctField.getText().trim();
-            boolean isBoolean = "TRUE".equalsIgnoreCase(current) || "FALSE".equalsIgnoreCase(current);
-            if ("TRUE_FALSE".equals(type)) {
-                choicesField.setText("True / False");
-                choicesField.setDisable(true);
-                toleranceField.setDisable(true);
-                if (!isBoolean) {
-                    correctField.setText("TRUE");
-                }
-            } else if ("SHORT_NUMERIC".equals(type)) {
-                choicesField.clear();
-                choicesField.setDisable(true);
-                toleranceField.setDisable(false);
-                if ("A".equalsIgnoreCase(current) || isBoolean) {
-                    correctField.setText("0");
-                }
-            } else {
-                choicesField.setDisable(false);
-                toleranceField.setDisable(true);
-                if (choicesField.getText().isBlank() || "True / False".equals(choicesField.getText())) {
-                    choicesField.setText("A:Option 1|B:Option 2|C:Option 3");
-                }
-                if (isBoolean || "0".equals(current)) {
-                    correctField.setText("A");
-                }
-            }
+    private static String typeName(String type) {
+        return switch (type) {
+            case "MCQ" -> "multiple choice";
+            case "TRUE_FALSE" -> "true or false";
+            default -> "numeric answer";
         };
-        typeBox.valueProperty().addListener((obs, oldV, newV) -> syncTypeState.run());
-        syncTypeState.run();
+    }
 
-        Button saveBtn = new Button("Save Item to Bank");
-        saveBtn.setOnAction(e -> {
-            String prompt = promptField.getText().trim();
-            String correct = correctField.getText().trim();
-            String type = typeBox.getValue();
-            String tag = tagField.getText().trim().isEmpty() ? "general" : tagField.getText().trim();
-            if (prompt.isEmpty() || correct.isEmpty()) {
-                statusLabel.setText("Provide both a question prompt and a valid answer key.");
+    // ---------- Questions ----------
+
+    private VBox buildQuestionTab() {
+        ComboBox<String> type = new ComboBox<>(FXCollections.observableArrayList(
+                "Multiple choice", "True or false", "Numeric answer"));
+        type.setValue("Multiple choice");
+        ComboBox<String> level = new ComboBox<>(FXCollections.observableArrayList(LEVELS));
+        level.setValue("MEDIUM");
+        TextField topic = new TextField("general");
+        TextField prompt = new TextField();
+        prompt.setPromptText("Type the question");
+        prompt.setPrefWidth(520);
+
+        ToggleGroup correct = new ToggleGroup();
+        List<TextField> choices = new ArrayList<>();
+        List<RadioButton> marks = new ArrayList<>();
+        VBox choiceBox = new VBox(8, new Label("Choices (select the correct one; leave unused lines empty)"));
+        for (int i = 0; i < 4; i++) {
+            RadioButton mark = new RadioButton();
+            mark.setToggleGroup(correct);
+            TextField field = new TextField();
+            field.setPromptText("Choice " + (i + 1));
+            field.setPrefWidth(420);
+            marks.add(mark);
+            choices.add(field);
+            choiceBox.getChildren().add(new HBox(10, mark, field));
+        }
+        marks.get(0).setSelected(true);
+
+        ComboBox<String> truth = new ComboBox<>(FXCollections.observableArrayList("True", "False"));
+        truth.setValue("True");
+        VBox truthBox = new VBox(8, new Label("Correct answer"), truth);
+
+        TextField number = new TextField();
+        number.setPromptText("For example 3.14");
+        TextField tolerance = new TextField("0");
+        VBox numberBox = new VBox(8, new Label("Correct number"), number,
+                new Label("Accepted error (0 means exact)"), tolerance);
+
+        Runnable showFields = () -> {
+            String t = type.getValue();
+            setShown(choiceBox, t.equals("Multiple choice"));
+            setShown(truthBox, t.equals("True or false"));
+            setShown(numberBox, t.equals("Numeric answer"));
+        };
+        type.setOnAction(e -> showFields.run());
+        showFields.run();
+
+        Button save = new Button("Save question");
+        save.setOnAction(e -> {
+            String text = prompt.getText().trim();
+            if (text.isEmpty()) {
+                status.setText("Type the question first.");
                 return;
             }
-
-            ObjectNode payload = MAPPER.createObjectNode();
-            payload.put("content", prompt);
-            payload.put("type", "SHORT_NUMERIC".equals(type) ? "SHORT_ANSWER" : type);
-            payload.put("difficulty", difficultyBox.getValue());
-            payload.put("tag", tag);
-            payload.put("points", 1);
-            ArrayNode options = payload.putArray("options");
-
-            if ("SHORT_NUMERIC".equals(type)) {
-                payload.put("expectedAnswer", correct);
-                try {
-                    payload.put("tolerance", Double.parseDouble(toleranceField.getText().trim()));
-                } catch (NumberFormatException ignored) {
-                    payload.put("tolerance", 0.0);
-                }
-            } else {
-                String[] parts = "TRUE_FALSE".equals(type)
-                        ? new String[]{"true:true", "false:false"}
-                        : choicesField.getText().split("\\|");
-                int correctCount = 0;
-                for (String part : parts) {
-                    String[] choice = part.split(":", 2);
-                    if (choice.length < 2 || choice[1].isBlank()) {
-                        continue;
+            ObjectNode body = MAPPER.createObjectNode();
+            body.put("content", text);
+            body.put("difficulty", level.getValue());
+            body.put("points", 1);
+            body.put("tag", topic.getText().trim().isEmpty() ? "general" : topic.getText().trim());
+            ArrayNode options = body.putArray("options");
+            switch (type.getValue()) {
+                case "Multiple choice" -> {
+                    body.put("type", "MCQ");
+                    int marked = 0;
+                    for (int i = 0; i < choices.size(); i++) {
+                        String value = choices.get(i).getText().trim();
+                        if (value.isEmpty()) continue;
+                        options.addObject().put("content", value).put("correct", marks.get(i).isSelected());
+                        if (marks.get(i).isSelected()) marked++;
                     }
-                    boolean isCorrect = choice[0].trim().equalsIgnoreCase(correct);
-                    if (isCorrect) {
-                        correctCount++;
+                    if (options.size() < 2 || marked != 1) {
+                        status.setText("Write at least two choices and select the correct one.");
+                        return;
                     }
-                    options.addObject()
-                            .put("content", choice[1].trim())
-                            .put("correct", isCorrect);
                 }
-                if (options.size() < 2 || correctCount != 1) {
-                    statusLabel.setText("Use choices like A:Red|B:Green and one matching correct answer.");
-                    return;
+                case "True or false" -> {
+                    body.put("type", "TRUE_FALSE");
+                    options.addObject().put("content", "true").put("correct", truth.getValue().equals("True"));
+                    options.addObject().put("content", "false").put("correct", truth.getValue().equals("False"));
+                }
+                default -> {
+                    body.put("type", "SHORT_ANSWER");
+                    try {
+                        String answer = number.getText().trim().replace(',', '.');
+                        Double.parseDouble(answer);
+                        body.put("expectedAnswer", answer);
+                        body.put("tolerance", Double.parseDouble(tolerance.getText().trim().replace(',', '.')));
+                    } catch (NumberFormatException ex) {
+                        status.setText("The answer and the accepted error must be numbers.");
+                        return;
+                    }
                 }
             }
-
-            saveBtn.setDisable(true);
-            Async.run(() -> api.createQuestion(payload),
+            save.setDisable(true);
+            Async.run(() -> api.createQuestion(body),
                     id -> {
-                        saveBtn.setDisable(false);
-                        promptField.clear();
-                        statusLabel.setText("Saved " + type + " item (" + difficultyBox.getValue() + ") to the bank.");
+                        save.setDisable(false);
+                        prompt.clear();
+                        number.clear();
+                        choices.forEach(TextField::clear);
+                        status.setText("Question saved.");
+                        loadBank();
                     },
                     err -> {
-                        saveBtn.setDisable(false);
-                        statusLabel.setText("Unable to save item: " + Async.describe(err));
+                        save.setDisable(false);
+                        status.setText("Unable to save the question. " + Async.describe(err));
                     });
         });
 
-        GridPane grid = formGrid();
-        grid.add(new Label("Item Type"), 0, 0);
-        grid.add(typeBox, 1, 0);
-        grid.add(new Label("Difficulty"), 2, 0);
-        grid.add(difficultyBox, 3, 0);
-
-        grid.add(new Label("Topic Tag"), 0, 1);
-        grid.add(tagField, 1, 1);
-        grid.add(new Label("Correct Answer"), 2, 1);
-        grid.add(correctField, 3, 1);
-
-        grid.add(new Label("Prompt"), 0, 2);
-        grid.add(promptField, 1, 2, 3, 1);
-
-        grid.add(new Label("Choices"), 0, 3);
-        grid.add(choicesField, 1, 3);
-        grid.add(new Label("Numeric Tolerance"), 2, 3);
-        grid.add(toleranceField, 3, 3);
-
-        VBox box = new VBox(16, grid, saveBtn);
-        box.setPadding(new Insets(24));
-        box.setMaxWidth(920);
-        box.getStyleClass().add("card");
-
-        VBox wrapper = new VBox(box);
-        wrapper.setPadding(new Insets(20));
-        return wrapper;
-    }
-
-    private static GridPane formGrid() {
         GridPane grid = new GridPane();
         grid.setHgap(14);
         grid.setVgap(12);
-        ColumnConstraints c0 = new ColumnConstraints();
-        c0.setMinWidth(120);
-        ColumnConstraints c1 = new ColumnConstraints();
-        c1.setHgrow(Priority.ALWAYS);
-        c1.setMinWidth(150);
-        ColumnConstraints c2 = new ColumnConstraints();
-        c2.setMinWidth(125);
-        ColumnConstraints c3 = new ColumnConstraints();
-        c3.setHgrow(Priority.ALWAYS);
-        c3.setMinWidth(150);
-        grid.getColumnConstraints().addAll(c0, c1, c2, c3);
-        return grid;
+        grid.addRow(0, new Label("Type"), type);
+        grid.addRow(1, new Label("Difficulty"), level);
+        grid.addRow(2, new Label("Topic"), topic);
+        grid.addRow(3, new Label("Question"), prompt);
+        return card(grid, choiceBox, truthBox, numberBox, save);
     }
 
-    private VBox buildExamBuilderTab() {
-        TextField titleField = new TextField("Midterm Examination");
-        TextField tagFilterField = new TextField("general");
-        TextField seedField = new TextField("42");
-
-        ComboBox<String> questionTypeFilter = new ComboBox<>(FXCollections.observableArrayList(
-                "ALL", "MCQ", "TRUE_FALSE", "SHORT_NUMERIC"));
-        questionTypeFilter.setValue("ALL");
-        questionTypeFilter.setMaxWidth(Double.MAX_VALUE);
-
-        Spinner<Integer> durationSpinner = spinner(5, 240, 45);
-        Spinner<Integer> easySpinner = spinner(0, 50, 2);
-        Spinner<Integer> mediumSpinner = spinner(0, 50, 2);
-        Spinner<Integer> hardSpinner = spinner(0, 50, 1);
-
-        ListView<BankQuestionItem> bankListView = new ListView<>();
-        bankListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        bankListView.setPrefHeight(165);
-        bankListView.setFixedCellSize(28);
-
-        Label bankHint = new Label(
-                "Click Load Bank Questions to browse items from your bank. Select specific questions to hand-pick them, or leave selection empty to sample by difficulty quotas and seed.");
-        bankHint.getStyleClass().add("muted");
-        bankHint.setWrapText(true);
-
-        Button loadBankBtn = new Button("Load Bank Questions");
-        loadBankBtn.getStyleClass().add("secondary");
-
-        Button clearSelectionBtn = new Button("Clear Selection");
-        clearSelectionBtn.getStyleClass().add("secondary");
-        clearSelectionBtn.setOnAction(e -> bankListView.getSelectionModel().clearSelection());
-
-        Runnable reloadBankQuestions = () -> {
-            String tag = tagFilterField.getText().trim();
-            String selectedType = questionTypeFilter.getValue();
-            loadBankBtn.setDisable(true);
-            Async.run(
-                    () -> filterQuestions(toQuestionList(api.fetchQuestions()), tag, selectedType),
-                    matches -> {
-                        loadBankBtn.setDisable(false);
-                        List<BankQuestionItem> items = new ArrayList<>();
-                        for (JsonNode q : matches) {
-                            long qId = q.path("id").asLong();
-                            String rawType = q.path("type").asText("MCQ").trim().toUpperCase(Locale.ROOT);
-                            String uiType = "SHORT_ANSWER".equals(rawType) ? "SHORT_NUMERIC" : rawType;
-                            String diff = q.path("difficulty").asText("MEDIUM").trim().toUpperCase(Locale.ROOT);
-                            String qTag = q.path("tag").asText("general").trim();
-                            if (qTag.isBlank()) {
-                                qTag = "general";
-                            }
-                            String content = q.path("content").asText(q.path("prompt").asText("Untitled item")).trim();
-                            items.add(new BankQuestionItem(qId, uiType, diff, qTag, content));
-                        }
-                        bankListView.setItems(FXCollections.observableArrayList(items));
-                        statusLabel.setText("Loaded " + items.size() + " matching bank question(s).");
-                    },
-                    err -> {
-                        loadBankBtn.setDisable(false);
-                        statusLabel.setText("Unable to load bank questions: " + Async.describe(err));
-                    }
-            );
-        };
-
-        loadBankBtn.setOnAction(e -> reloadBankQuestions.run());
-
-        Button createBtn = new Button("Create & Publish Assessment");
-        createBtn.setOnAction(e -> {
-            long seed;
-            try {
-                seed = Long.parseLong(seedField.getText().trim());
-            } catch (NumberFormatException ex) {
-                statusLabel.setText("Selection seed must be a valid integer.");
-                return;
-            }
-            Map<String, Integer> quotas = new LinkedHashMap<>();
-            quotas.put("EASY", easySpinner.getValue());
-            quotas.put("MEDIUM", mediumSpinner.getValue());
-            quotas.put("HARD", hardSpinner.getValue());
-
-            Instant start = Instant.now().minus(5, ChronoUnit.MINUTES);
-            Instant end = Instant.now().plus(7, ChronoUnit.DAYS);
-            String title = titleField.getText().trim().isEmpty() ? "Examination" : titleField.getText().trim();
-            String tag = tagFilterField.getText().trim();
-            String selectedType = questionTypeFilter.getValue();
-            int duration = durationSpinner.getValue();
-
-            List<BankQuestionItem> pickedItems = new ArrayList<>(bankListView.getSelectionModel().getSelectedItems());
-
-            createBtn.setDisable(true);
-            Async.run(() -> {
-                        JsonNode allFetched = api.fetchQuestions();
-                        List<JsonNode> allList = toQuestionList(allFetched);
-                        if (!pickedItems.isEmpty()) {
-                            Set<Long> selectedIds = new LinkedHashSet<>();
-                            for (BankQuestionItem item : pickedItems) {
-                                selectedIds.add(item.id());
-                            }
-                            List<JsonNode> explicitCandidates = new ArrayList<>();
-                            for (JsonNode q : allList) {
-                                if (q.hasNonNull("id") && selectedIds.contains(q.get("id").asLong())) {
-                                    explicitCandidates.add(q);
-                                }
-                            }
-                            if (explicitCandidates.isEmpty()) {
-                                throw new IllegalStateException("Selected bank questions are no longer available.");
-                            }
-                            Map<String, Integer> exactQuotas = new LinkedHashMap<>();
-                            exactQuotas.put("EASY", explicitCandidates.size());
-                            exactQuotas.put("MEDIUM", explicitCandidates.size());
-                            exactQuotas.put("HARD", explicitCandidates.size());
-                            return api.createRandomExam(title, start, end, duration, "", exactQuotas, seed, explicitCandidates);
-                        }
-
-                        List<JsonNode> candidates = filterQuestions(allList, tag, selectedType);
-                        if (candidates.isEmpty()) {
-                            throw new IllegalStateException("No question matches these filters.");
-                        }
-                        return api.createRandomExam(title, start, end, duration, tag, quotas, seed, candidates);
-                    },
-                    examId -> {
-                        createBtn.setDisable(false);
-                        statusLabel.setText("Published \"" + title + "\" (" + duration + " min).");
-                        refreshExamsList();
-                    },
-                    err -> {
-                        createBtn.setDisable(false);
-                        statusLabel.setText("Unable to publish examination: " + Async.describe(err));
-                    });
-        });
-
-        Button refreshExamsBtn = new Button("Refresh Exams");
-        refreshExamsBtn.getStyleClass().add("secondary");
-        refreshExamsBtn.setOnAction(e -> refreshExamsList());
-
-        examsListView.setPrefHeight(165);
-        examsListView.setFixedCellSize(30);
-
-        GridPane grid = formGrid();
-        grid.add(new Label("Title"), 0, 0);
-        grid.add(titleField, 1, 0);
-        grid.add(new Label("Duration (min)"), 2, 0);
-        grid.add(durationSpinner, 3, 0);
-
-        grid.add(new Label("Topic Tag"), 0, 1);
-        grid.add(tagFilterField, 1, 1);
-        grid.add(new Label("Item Type"), 2, 1);
-        grid.add(questionTypeFilter, 3, 1);
-
-        grid.add(new Label("Easy Quota"), 0, 2);
-        grid.add(easySpinner, 1, 2);
-        grid.add(new Label("Medium Quota"), 2, 2);
-        grid.add(mediumSpinner, 3, 2);
-
-        grid.add(new Label("Hard Quota"), 0, 3);
-        grid.add(hardSpinner, 1, 3);
-        grid.add(new Label("Selection Seed"), 2, 3);
-        grid.add(seedField, 3, 3);
-
-        Label bankHeader = new Label("Question Bank");
-        bankHeader.getStyleClass().add("section-title");
-
-        HBox bankToolbar = new HBox(10, loadBankBtn, clearSelectionBtn);
-        bankToolbar.setAlignment(Pos.CENTER_LEFT);
-
-        HBox builderActions = new HBox(10, createBtn, refreshExamsBtn);
-        builderActions.setAlignment(Pos.CENTER_LEFT);
-
-        Label listHeader = new Label("Created Examinations");
-        listHeader.getStyleClass().add("section-title");
-
-        VBox box = new VBox(
-                14,
-                grid,
-                bankHeader,
-                bankHint,
-                bankToolbar,
-                bankListView,
-                builderActions,
-                listHeader,
-                examsListView
-        );
-        box.setPadding(new Insets(24));
-        box.setMaxWidth(920);
-        box.getStyleClass().add("card");
-
-        VBox wrapper = new VBox(box);
-        wrapper.setPadding(new Insets(20));
-        return wrapper;
+    private static void setShown(Node node, boolean shown) {
+        node.setVisible(shown);
+        node.setManaged(shown);
     }
 
-    private static Spinner<Integer> spinner(int min, int max, int initial) {
-        Spinner<Integer> spinner = new Spinner<>(min, max, initial);
-        spinner.setEditable(true);
-        spinner.setMaxWidth(Double.MAX_VALUE);
-        return spinner;
-    }
+    // ---------- Exams ----------
 
-    private static List<JsonNode> filterQuestions(List<JsonNode> allQuestions, String tagFilter, String typeFilter) {
-        List<JsonNode> matches = new ArrayList<>();
-        if (allQuestions == null || allQuestions.isEmpty()) {
-            return matches;
-        }
-        String normalizedTag = tagFilter == null ? "" : tagFilter.trim().toLowerCase(Locale.ROOT);
-        String normalizedType = typeFilter == null ? "ALL" : typeFilter.trim().toUpperCase(Locale.ROOT);
-        if ("SHORT_NUMERIC".equals(normalizedType)) {
-            normalizedType = "SHORT_ANSWER";
-        }
+    private VBox buildExamTab() {
+        TextField title = new TextField("Midterm exam");
+        Spinner<Integer> minutes = new Spinner<>(5, 240, 30, 5);
+        GridPane grid = new GridPane();
+        grid.setHgap(14);
+        grid.setVgap(12);
+        grid.addRow(0, new Label("Title"), title);
+        grid.addRow(1, new Label("Duration (minutes)"), minutes);
 
-        for (JsonNode q : allQuestions) {
-            if (q == null) {
-                continue;
-            }
-            String qType = q.path("type").asText("").trim().toUpperCase(Locale.ROOT);
-            String qTag = q.path("tag").asText("").trim().toLowerCase(Locale.ROOT);
-
-            boolean typeOk = "ALL".equals(normalizedType) || normalizedType.equals(qType);
-            boolean tagOk = normalizedTag.isEmpty() || "general".equals(normalizedTag) || normalizedTag.equals(qTag);
-
-            if (typeOk && tagOk) {
-                matches.add(q);
-            }
-        }
-        return matches;
-    }
-
-    private VBox buildResultsTab() {
-        TextField examIdField = new TextField("1");
-        examIdField.setPrefWidth(90);
-
-        Button loadBtn = new Button("Load Results & Analytics");
-        Button exportCsvBtn = new Button("Export CSV");
-        exportCsvBtn.getStyleClass().add("secondary");
-
-        HBox controls = new HBox(10, new Label("Examination ID"), examIdField, loadBtn, exportCsvBtn);
-        controls.setAlignment(Pos.CENTER_LEFT);
-
-        Label submissionsValue = new Label("0");
-        submissionsValue.getStyleClass().add("kpi-value");
-        Label submissionsLabel = new Label("Graded Submissions");
-        submissionsLabel.getStyleClass().add("kpi-label");
-        VBox kpiSubmissions = new VBox(2, submissionsValue, submissionsLabel);
-        kpiSubmissions.getStyleClass().add("kpi-card");
-        HBox.setHgrow(kpiSubmissions, Priority.ALWAYS);
-
-        Label avgScoreValue = new Label("0.0%");
-        avgScoreValue.getStyleClass().add("kpi-value");
-        Label avgScoreLabel = new Label("Cohort Average");
-        avgScoreLabel.getStyleClass().add("kpi-label");
-        VBox kpiAverage = new VBox(2, avgScoreValue, avgScoreLabel);
-        kpiAverage.getStyleClass().add("kpi-card");
-        HBox.setHgrow(kpiAverage, Priority.ALWAYS);
-
-        HBox kpiRow = new HBox(12, kpiSubmissions, kpiAverage);
-        kpiRow.getStyleClass().add("kpi-row");
-
-        CategoryAxis xAxis = new CategoryAxis();
-        xAxis.setLabel("Score Range");
-        xAxis.setTickLabelRotation(0);
-
-        NumberAxis yAxis = new NumberAxis();
-        yAxis.setLabel("Candidates");
-        yAxis.setAutoRanging(false);
-        yAxis.setLowerBound(0);
-        yAxis.setUpperBound(5);
-        yAxis.setTickUnit(1);
-        yAxis.setMinorTickVisible(false);
-        yAxis.setTickLabelFormatter(new StringConverter<>() {
+        bank.setCellFactory(view -> new CheckBoxListCell<BankItem>(item -> item.selected) {
             @Override
-            public String toString(Number object) {
-                if (object == null) return "";
-                double v = object.doubleValue();
-                return v % 1.0 == 0.0 ? String.valueOf((int) v) : "";
-            }
-
-            @Override
-            public Number fromString(String string) {
-                return Integer.parseInt(string.trim());
-            }
-        });
-
-        BarChart<String, Number> chart = new BarChart<>(xAxis, yAxis);
-        chart.setTitle("Cohort Score Distribution");
-        chart.setLegendVisible(false);
-        chart.setAnimated(false);
-        chart.setPrefHeight(270);
-
-        VBox chartCard = new VBox(chart);
-        chartCard.getStyleClass().add("chart-card");
-
-        TextArea statsArea = new TextArea();
-        statsArea.setEditable(false);
-        statsArea.setWrapText(true);
-        statsArea.setPrefRowCount(6);
-        statsArea.setPromptText("Per-item averages will appear here after loading results.");
-        statsArea.getStyleClass().add("breakdown-area");
-
-        Label breakdownTitle = new Label("Per-Item Performance");
-        breakdownTitle.getStyleClass().add("section-title");
-
-        VBox breakdownCard = new VBox(8, breakdownTitle, statsArea);
-        breakdownCard.getStyleClass().add("breakdown-card");
-
-        loadBtn.setOnAction(e -> {
-            long examId;
-            try {
-                examId = Long.parseLong(examIdField.getText().trim());
-            } catch (NumberFormatException ex) {
-                statusLabel.setText("Examination ID must be numeric.");
-                return;
-            }
-            loadBtn.setDisable(true);
-            Async.run(() -> api.fetchExamResults(examId),
-                    results -> {
-                        loadBtn.setDisable(false);
-                        renderDistribution(chart, statsArea, submissionsValue, avgScoreValue, results);
-                        statusLabel.setText("Loaded " + results.size() + " graded record(s) for selected examination.");
-                    },
-                    err -> {
-                        loadBtn.setDisable(false);
-                        statusLabel.setText("Unable to load results: " + Async.describe(err));
-                    });
-        });
-
-        exportCsvBtn.setOnAction(e -> {
-            long examId;
-            try {
-                examId = Long.parseLong(examIdField.getText().trim());
-            } catch (NumberFormatException ex) {
-                statusLabel.setText("Examination ID must be numeric.");
-                return;
-            }
-            FileChooser chooser = new FileChooser();
-            chooser.setTitle("Export Examination Results (CSV)");
-            chooser.setInitialFileName("exam-" + examId + "-results.csv");
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files", "*.csv"));
-            File target = chooser.showSaveDialog(root.getScene() == null ? null : root.getScene().getWindow());
-            if (target == null) return;
-
-            exportCsvBtn.setDisable(true);
-            Async.run(() -> {
-                        try {
-                            String csv = api.downloadExamResultsCsv(examId);
-                            Files.writeString(target.toPath(), csv, StandardCharsets.UTF_8);
-                            return target.getAbsolutePath();
-                        } catch (IOException ex) {
-                            throw new java.io.UncheckedIOException(ex);
-                        }
-                    },
-                    path -> {
-                        exportCsvBtn.setDisable(false);
-                        statusLabel.setText("Exported CSV report to " + path);
-                    },
-                    err -> {
-                        exportCsvBtn.setDisable(false);
-                        statusLabel.setText("CSV export failed: " + Async.describe(err));
-                    });
-        });
-
-        VBox box = new VBox(16, controls, kpiRow, chartCard, breakdownCard);
-        box.setPadding(new Insets(24));
-        box.setMaxWidth(920);
-        box.getStyleClass().add("card");
-
-        VBox wrapper = new VBox(box);
-        wrapper.setPadding(new Insets(20));
-        return wrapper;
-    }
-
-    private void renderDistribution(
-            BarChart<String, Number> chart,
-            TextArea statsArea,
-            Label submissionsValue,
-            Label avgScoreValue,
-            List<ResultInfo> results
-    ) {
-        Map<String, Integer> buckets = new LinkedHashMap<>();
-        buckets.put("0-20%", 0);
-        buckets.put("21-40%", 0);
-        buckets.put("41-60%", 0);
-        buckets.put("61-80%", 0);
-        buckets.put("81-100%", 0);
-
-        Map<Long, Double> earnedByQ = new TreeMap<>();
-        Map<Long, Double> maxByQ = new TreeMap<>();
-        Map<Long, Integer> countByQ = new TreeMap<>();
-
-        double pctSum = 0.0;
-        int pctCount = 0;
-
-        for (ResultInfo r : results) {
-            double pct = r.maxScore() > 0 ? (100.0 * r.totalScore() / r.maxScore()) : 0.0;
-            pctSum += pct;
-            pctCount++;
-
-            String bucket;
-            if (pct <= 20.0) bucket = "0-20%";
-            else if (pct <= 40.0) bucket = "21-40%";
-            else if (pct <= 60.0) bucket = "41-60%";
-            else if (pct <= 80.0) bucket = "61-80%";
-            else bucket = "81-100%";
-            buckets.merge(bucket, 1, Integer::sum);
-
-            for (QuestionScore qs : r.questions()) {
-                earnedByQ.merge(qs.questionId(), qs.earnedPoints(), Double::sum);
-                maxByQ.merge(qs.questionId(), qs.maxPoints(), Double::sum);
-                countByQ.merge(qs.questionId(), 1, Integer::sum);
-            }
-        }
-
-        int maxCount = buckets.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-        if (chart.getYAxis() instanceof NumberAxis numAxis) {
-            numAxis.setUpperBound(Math.max(5, maxCount + 1));
-        }
-
-        submissionsValue.setText(String.valueOf(results.size()));
-        double avgPct = pctCount > 0 ? (pctSum / pctCount) : 0.0;
-        avgScoreValue.setText(String.format(Locale.ROOT, "%.1f%%", avgPct));
-
-        XYChart.Series<String, Number> series = new XYChart.Series<>();
-        buckets.forEach((label, count) -> series.getData().add(new XYChart.Data<>(label, count)));
-        chart.getData().setAll(series);
-
-        Platform.runLater(() -> {
-            for (XYChart.Data<String, Number> d : series.getData()) {
-                if (d.getNode() != null) {
-                    d.getNode().setStyle("-fx-bar-fill: #1b365d; -fx-background-radius: 6 6 0 0;");
+            public void updateItem(BankItem item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().removeAll("level-easy", "level-medium", "level-hard");
+                if (!empty && item != null) {
+                    getStyleClass().add("level-" + item.level.toLowerCase(Locale.ROOT));
                 }
             }
         });
+        bank.setPrefHeight(260);
+        bank.setPlaceholder(new Label("The question bank is empty."));
+        Button all = new Button("Select all");
+        all.getStyleClass().add("secondary");
+        all.setOnAction(e -> bank.getItems().forEach(i -> i.selected.set(true)));
+        Button none = new Button("Clear selection");
+        none.getStyleClass().add("secondary");
+        none.setOnAction(e -> bank.getItems().forEach(i -> i.selected.set(false)));
+        Button reload = new Button("Reload questions");
+        reload.getStyleClass().add("secondary");
+        reload.setOnAction(e -> loadBank());
+        Button createChosen = new Button("Create exam with ticked questions");
+        createChosen.setOnAction(e -> {
+            List<Long> ids = bank.getItems().stream().filter(i -> i.selected.get()).map(i -> i.id).toList();
+            if (ids.isEmpty()) {
+                status.setText("Tick at least one question.");
+                return;
+            }
+            publish(title.getText(), minutes.getValue(), ids, createChosen);
+        });
+
+        topicFilter.setItems(FXCollections.observableArrayList(ALL_TOPICS));
+        topicFilter.setValue(ALL_TOPICS);
+        topicFilter.setOnAction(e -> updateAvailable());
+        Map<String, Spinner<Integer>> counts = new LinkedHashMap<>();
+        HBox countRow = new HBox(10);
+        for (String level : LEVELS) {
+            Spinner<Integer> spinner = new Spinner<>(0, 50, 0);
+            spinner.setPrefWidth(80);
+            counts.put(level, spinner);
+            countRow.getChildren().addAll(new Label(level.charAt(0) + level.substring(1).toLowerCase(Locale.ROOT)), spinner);
+        }
+        Button createRandom = new Button("Create random exam");
+        createRandom.setOnAction(e -> {
+            List<Long> ids = new ArrayList<>();
+            for (String level : LEVELS) {
+                List<Long> pool = new ArrayList<>(pool(level));
+                int wanted = counts.get(level).getValue();
+                if (wanted > pool.size()) {
+                    status.setText("Only " + pool.size() + " " + level.toLowerCase(Locale.ROOT)
+                            + " question(s) available, you asked for " + wanted + ".");
+                    return;
+                }
+                Collections.shuffle(pool);
+                ids.addAll(pool.subList(0, wanted));
+            }
+            if (ids.isEmpty()) {
+                status.setText("Choose how many questions you want for at least one difficulty.");
+                return;
+            }
+            publish(title.getText(), minutes.getValue(), ids, createRandom);
+        });
+
+        examList.setPrefHeight(160);
+        // --- NEW: Custom cell to add a Delete button ---
+
+        return card(grid,
+                section("Option 1: tick the questions you want"),
+                new HBox(10, all, none, reload), bank, createChosen,
+                section("Option 2: pick questions at random"),
+                new HBox(10, new Label("Topic"), topicFilter), countRow, available, createRandom,
+                section("Existing exams"), examList);
+    }
+
+    private List<Long> pool(String level) {
+        String topic = topicFilter.getValue();
+        return bank.getItems().stream()
+                .filter(i -> i.level.equals(level))
+                .filter(i -> topic == null || topic.equals(ALL_TOPICS) || i.topic.equals(topic))
+                .map(i -> i.id)
+                .toList();
+    }
+
+    private void updateAvailable() {
+        available.setText("Available: " + pool("EASY").size() + " easy, "
+                + pool("MEDIUM").size() + " medium, " + pool("HARD").size() + " hard.");
+    }
+
+    private void publish(String title, int minutes, List<Long> ids, Button button) {
+        button.setDisable(true);
+        Async.run(() -> api.createAndPublishExam(title, minutes, ids),
+                examId -> {
+                    button.setDisable(false);
+                    bank.getItems().forEach(i -> i.selected.set(false));
+                    status.setText("Exam " + examId + " published with " + ids.size() + " question(s).");
+                    loadExams();
+                },
+                err -> {
+                    button.setDisable(false);
+                    status.setText("Unable to publish the exam. " + Async.describe(err));
+                });
+    }
+
+    private void loadBank() {
+        Async.run(api::fetchQuestions,
+                questions -> {
+                    List<BankItem> items = new ArrayList<>();
+                    TreeSet<String> topics = new TreeSet<>();
+                    for (JsonNode q : questions) {
+                        BankItem item = new BankItem(q);
+                        items.add(item);
+                        topics.add(item.topic);
+                    }
+                    bank.getItems().setAll(items);
+                    questionCount.setText(String.valueOf(items.size()));
+                    String chosen = topicFilter.getValue();
+                    List<String> names = new ArrayList<>(topics);
+                    names.add(0, ALL_TOPICS);
+                    topicFilter.getItems().setAll(names);
+                    topicFilter.setValue(names.contains(chosen) ? chosen : ALL_TOPICS);
+                    updateAvailable();
+                },
+                err -> status.setText("Unable to load the questions. " + Async.describe(err)));
+    }
+
+    private void loadExams() {
+        Async.run(api::listExams,
+                exams -> {
+                    List<ExamItem> items = new ArrayList<>();
+                    for (JsonNode n : exams) {
+                        items.add(new ExamItem(n.path("id").asLong(), n.path("title").asText("Exam"),
+                                n.path("durationMinutes").asInt()));
+                    }
+                    items.sort((a, b) -> Long.compare(b.id(), a.id()));
+                    examList.getItems().setAll(items.stream().map(ExamItem::toString).toList()); // <--- REVERTED
+                    resultExam.getItems().setAll(items);
+                    examCount.setText(String.valueOf(items.size()));
+                },
+                err -> status.setText("Unable to load the exams. " + Async.describe(err)));
+    }
+
+    // ---------- Results ----------
+
+    private VBox buildResultsTab() {
+        resultExam.setPromptText("Choose an exam");
+        Button show = new Button("Show results");
+        Button export = new Button("Export CSV");
+        export.getStyleClass().add("secondary");
+        show.disableProperty().bind(resultExam.valueProperty().isNull());
+        export.disableProperty().bind(resultExam.valueProperty().isNull());
+
+        CategoryAxis x = new CategoryAxis();
+        x.setLabel("Score");
+        NumberAxis y = new NumberAxis();
+        y.setLabel("Students");
+        y.setMinorTickVisible(false);
+        y.setTickLabelFormatter(new StringConverter<>() {
+            @Override
+            public String toString(Number n) {
+                return n.doubleValue() % 1 == 0 ? String.valueOf(n.intValue()) : "";
+            }
+
+            @Override
+            public Number fromString(String s) {
+                return Integer.parseInt(s);
+            }
+        });
+        BarChart<String, Number> chart = new BarChart<>(x, y);
+        chart.setTitle("Score distribution");
+        chart.setLegendVisible(false);
+        chart.setAnimated(false);
+        TextArea details = new TextArea();
+        details.setEditable(false);
+        details.setPrefRowCount(8);
+
+        show.setOnAction(e -> {
+            long examId = resultExam.getValue().id();
+            Async.run(() -> api.fetchExamResults(examId),
+                    results -> render(chart, details, results),
+                    err -> status.setText("Unable to load the results. " + Async.describe(err)));
+        });
+        export.setOnAction(e -> {
+            long examId = resultExam.getValue().id();
+            FileChooser chooser = new FileChooser();
+            chooser.setInitialFileName("exam-" + examId + "-results.csv");
+            var target = chooser.showSaveDialog(root.getScene().getWindow());
+            if (target == null) return;
+            Async.run(() -> {
+                        try {
+                            Files.writeString(target.toPath(), api.downloadExamResultsCsv(examId), StandardCharsets.UTF_8);
+                            return target.getAbsolutePath();
+                        } catch (IOException ex) {
+                            throw new UncheckedIOException(ex);
+                        }
+                    },
+                    path -> status.setText("Results exported to " + path),
+                    err -> status.setText("Export failed. " + Async.describe(err)));
+        });
+        return card(new HBox(10, resultExam, show, export), chart, section("Average per question"), details);
+    }
+
+    private void render(BarChart<String, Number> chart, TextArea details, List<ResultInfo> results) {
+        String[] ranges = {"0-20%", "21-40%", "41-60%", "61-80%", "81-100%"};
+        int[] counts = new int[ranges.length];
+        double total = 0;
+        Map<Long, double[]> perQuestion = new TreeMap<>();
+        for (ResultInfo r : results) {
+            double percent = r.maxScore() > 0 ? 100 * r.totalScore() / r.maxScore() : 0;
+            total += percent;
+            counts[(int) Math.max(0, Math.min(4, Math.ceil(percent / 20) - 1))]++;
+            for (QuestionScore q : r.questions()) {
+                double[] sum = perQuestion.computeIfAbsent(q.questionId(), k -> new double[3]);
+                sum[0] += q.earnedPoints();
+                sum[1] += q.maxPoints();
+                sum[2]++;
+            }
+        }
+        XYChart.Series<String, Number> series = new XYChart.Series<>();
+        for (int i = 0; i < ranges.length; i++) {
+            series.getData().add(new XYChart.Data<>(ranges[i], counts[i]));
+        }
+        chart.getData().setAll(List.of(series));
 
         if (results.isEmpty()) {
-            statsArea.setText("No graded submissions recorded for this examination yet.");
-            return;
+            details.setText("No student has submitted this exam yet.");
+        } else {
+            StringBuilder text = new StringBuilder(String.format(Locale.ROOT,
+                    "Submissions: %d, average score: %.1f%%%n%n", results.size(), total / results.size()));
+            perQuestion.forEach((id, sum) -> {
+                String name = bank.getItems().stream().filter(i -> i.id == id).map(i -> i.text)
+                        .findFirst().orElse("Deleted question");
+                text.append(String.format(Locale.ROOT, "%s: %.2f / %.2f points%n", name, sum[0] / sum[2], sum[1] / sum[2]));
+            });
+            details.setText(text.toString());
         }
-
-        StringBuilder sb = new StringBuilder();
-        int itemIndex = 1;
-        for (Long qId : earnedByQ.keySet()) {
-            int n = Math.max(1, countByQ.getOrDefault(qId, 1));
-            double avgEarned = earnedByQ.get(qId) / n;
-            double avgMax = maxByQ.getOrDefault(qId, 0.0) / n;
-            sb.append(String.format(Locale.ROOT, "Item %d — Average: %.2f / %.2f pts%n", itemIndex++, avgEarned, avgMax));
-        }
-        statsArea.setText(sb.toString().trim());
+        status.setText("Results loaded.");
     }
 }

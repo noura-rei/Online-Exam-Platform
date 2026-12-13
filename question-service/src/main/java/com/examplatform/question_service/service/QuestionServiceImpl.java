@@ -34,6 +34,8 @@ public class QuestionServiceImpl implements QuestionService {
                 normalizeExpectedAnswer(request)
         );
 
+        question.setTag(request.tag());
+        question.setTolerance(request.tolerance());
         addOptions(question, request);
 
         Question savedQuestion = questionRepository.save(question);
@@ -72,6 +74,8 @@ public class QuestionServiceImpl implements QuestionService {
         question.setPoints(request.points());
         question.setExpectedAnswer(normalizeExpectedAnswer(request));
 
+        question.setTag(request.tag());
+        question.setTolerance(request.tolerance());
         question.clearOptions();
         addOptions(question, request);
 
@@ -191,7 +195,8 @@ public class QuestionServiceImpl implements QuestionService {
                 question.getPoints(),
                 optionResponses,
                 question.getCreatedAt(),
-                question.getUpdatedAt()
+                question.getUpdatedAt(),
+                question.getTag()
         );
     }
     @Override
@@ -217,7 +222,8 @@ public class QuestionServiceImpl implements QuestionService {
                 question.getId(),
                 question.getType(),
                 question.getPoints() != null ? question.getPoints().doubleValue() : 0.0,
-                correctAnswer
+                correctAnswer,
+                question.getTolerance() != null ? Math.abs(question.getTolerance()) : 0.0
         );
     }
 }

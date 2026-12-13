@@ -152,4 +152,21 @@ public class UserServiceImpl implements UserService {
                 .toList();
         return new GroupResponse(group.getId(), group.getName(), members, group.getCreatedAt());
     }
+    @Override
+    public UserResponse createUser(UserRequest request) {
+        Role targetRole = request.getRole() != null ? request.getRole() : Role.STUDENT;
+        if (targetRole != Role.STUDENT && targetRole != Role.TEACHER) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Admin can only create STUDENT or TEACHER accounts");
+        }
+
+        UserRequest normalizedRequest = new UserRequest();
+        normalizedRequest.setFirstName(request.getFirstName());
+        normalizedRequest.setLastName(request.getLastName());
+        normalizedRequest.setEmail(request.getEmail());
+        normalizedRequest.setPassword(request.getPassword());
+        normalizedRequest.setRole(targetRole);
+        return register(normalizedRequest);
+    }
 }

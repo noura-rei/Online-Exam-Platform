@@ -1,68 +1,67 @@
-# Online-Exam-Platform
+# Online Exam Platform
 
-We are building an online exam platform where teachers create and schedule exams,
-and students take them within a time limit and are graded automatically.
+A distributed, full-stack examination platform where **teachers** author and schedule exams, and **students** take them within server-enforced time limits and receive **automatic grading** — built with a Spring Boot microservices backend and a modern JavaFX desktop client.
 
-**Backend.** We use Spring Boot, which provides REST endpoints, dependency
-injection and database access with little configuration, so we can focus on the
-business rules. The system is split into microservices, each responsible for one
-business capability (users, questions, exams, grading). This keeps exam-taking
-available even when grading is busy.
+---
 
-**Development approach.** We follow test-driven development (TDD): grading rules,
-time rules and random exam generation are tested before they are implemented.
+## Table of Contents
 
-**Frontend.** The client application for teachers and students is built with JavaFX.
+1. [Overview](#overview)
+2. [Key Features](#key-features)
+3. [Architecture](#architecture)
+4. [Tech Stack](#tech-stack)
+5. [Project Structure](#project-structure)
+6. [Getting Started](#getting-started)
+7. [Running the Demo](#running-the-demo)
+8. [API Reference](#api-reference)
+9. [Testing](#testing)
+10. [Configuration](#configuration)
 
-## Run the platform (demo)
 
-```bash
-GATEWAY_JWT_SECRET="replace-with-a-random-secret-at-least-32-bytes-long" docker compose up -d --build
-```
-PowerShell:
-```powershell
-$env:GATEWAY_JWT_SECRET = "replace-with-a-random-secret-at-least-32-bytes-long"
-docker compose up -d --build
-```
+---
 
-The JavaFX client and external API callers use the gateway at
-http://localhost:8080. Backend HTTP ports are available only inside the Compose
-network. Configure the same `GATEWAY_JWT_SECRET` in the token issuer and gateway.
-The public login route is `POST /api/users/auth/login`.
+## Overview
 
-- Gateway health: http://localhost:8080/health
-- RabbitMQ UI: http://localhost:15672 (guest / guest)
+The Online Exam Platform is designed around a **microservices architecture** so that critical exam-taking functionality remains available even when auxiliary services (such as grading) are under load. Each business capability is isolated into its own service, communicating through a central **API Gateway** and asynchronous messaging.
 
-Stop everything with `docker compose down`.
+The system supports the full lifecycle of an exam:
 
-### Results Retrieval Endpoint
+- **Teachers** create questions, assemble exams (manually or via weighted random selection), publish them, and review aggregated results.
+- **Students** sign in, launch or resume an exam, answer questions, and receive a graded score after submission.
+- **Administrators** provision student and teacher accounts.
+- **Grading** happens automatically in the background after submission, decoupled from the exam-taking flow.
 
-Implemented `GET /results/{sessionId}` in the grading service 
-to allow clients to retrieve a student's grading results after 
-exam submission. The endpoint uses `ResultRepository` to fetch 
-the stored result and returns a `ResultResponse` containing the session ID
-, total score, maximum score, and individual question results. 
-If the result is not yet available or the session ID is unknown, 
-it returns **404 Not Found**.
-Unit tests cover successful result retrieval and unknown sessions, and the endpoint was manually verified through Docker using PowerShell.
+---
 
-## Run the demo
+## Key Features
 
-1. Start Docker Desktop, then the backend (set `GATEWAY_JWT_SECRET` as above):
-   ```bash
-   docker compose up -d --build
-   ```
-2. Start the JavaFX client:
-   ```bash
-   cd client-fx
-   ./mvnw javafx:run        # Windows: .\mvnw.cmd javafx:run
-   ```
-3. In the client: create a demo exam, start it as student 7, answer, submit, read the score.
+### Student Experience
+- ⏱️ **Server-authoritative timer** — the exam deadline is enforced by the backend, not the client.
+- 💾 **Automatic answer autosave** every 10 seconds with offline-resilient buffering.
+- 🔄 **Session resumption** — students can reconnect or restart the client and continue where they left off.
+- 🚩 **Flag-for-review** navigation, progress bar, and question palette.
+- 📊 **Automatic grading** with per-question breakdown and percentage score.
+- ⚠️  **Graceful time-expiry** — the exam auto-submits when the deadline passes.
 
-Health check: http://localhost:8080/health. RabbitMQ UI: http://localhost:15672 (guest / guest).
-Stop everything with `docker compose down`.
+### Teacher Experience
+- 📝 **Question bank** supporting multiple choice, true/false, and numeric answers.
+- 🎯 **Exam builder** — pick questions manually or generate a random exam by difficulty quotas.
+- 🏷️ **Topic tagging** and difficulty levels (`EASY`, `MEDIUM`, `HARD`).
+- 📈 **Results dashboard** — score distribution chart and per-question averages.
+- 📥 **CSV export** of exam results.
 
-## Known limitations
-The user service does not yet issue authentication tokens; the gateway currently
-accepts signed HS256 JWTs with `sub` or `userId`, `role`, and `exp` claims. Configure
-a shared secret of at least 32 bytes before starting the Compose stack.
+### Administrator Experience
+- 👥 **Account provisioning** for students and teachers with automatic credential issuance.
+- 🔐 **Role-based access** (`STUDENT`, `TEACHER`, `ADMIN`).
+
+### Platform
+- 🚪 **Centralized gateway** (port `8080`) that fronts all backend services.
+- 🔑 **JWT-based authentication** (HS256) with role and expiry claims.
+- 📬 **Asynchronous grading** via RabbitMQ so exam submission never blocks.
+- 🖥️ **Modern JavaFX UI** with gradient theme, centered cards, and live user identity in the header.
+
+---
+
+## Architecture
+
+The platform is composed of independently deployable microservices behind a single API Gateway:

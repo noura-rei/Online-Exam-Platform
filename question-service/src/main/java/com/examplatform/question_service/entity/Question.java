@@ -33,6 +33,12 @@ public class Question {
     @Column(name = "expected_answer", length = 2000)
     private String expectedAnswer;
 
+    @Column(length = 100)
+    private String tag;
+
+    // Accepted error for numeric answers.
+    private Double tolerance;
+
     @OneToMany(
             mappedBy = "question",
             cascade = CascadeType.ALL,
@@ -121,6 +127,22 @@ public class Question {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getTag() {
+        return tag;
+    }
+
+    public void setTag(String tag) {
+        this.tag = tag;
+    }
+
+    public Double getTolerance() {
+        return tolerance;
+    }
+
+    public void setTolerance(Double tolerance) {
+        this.tolerance = tolerance;
     }
 
     public void setContent(String content) {

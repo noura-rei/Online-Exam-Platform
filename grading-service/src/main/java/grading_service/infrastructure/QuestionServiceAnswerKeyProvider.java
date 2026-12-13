@@ -46,7 +46,7 @@ public class QuestionServiceAnswerKeyProvider implements AnswerKeyProvider {
                         mapQuestionType(dto.type()),
                         dto.correctAnswer(),
                         dto.points(),
-                        0.0
+                        dto.tolerance()
                 ))
                 .toList();
     }
@@ -55,11 +55,12 @@ public class QuestionServiceAnswerKeyProvider implements AnswerKeyProvider {
         return switch (type) {
             case "MCQ" -> QuestionType.MULTIPLE_CHOICE;
             case "TRUE_FALSE" -> QuestionType.TRUE_FALSE;
+            case "SHORT_ANSWER" -> QuestionType.NUMERIC;
             default -> throw new IllegalArgumentException("Unsupported question type for grading: " + type);
         };
     }
 
     public record ExamDto(Long id, List<Long> questionIds) {}
 
-    public record AnswerKeyDto(long questionId, String type, double points, String correctAnswer) {}
+    public record AnswerKeyDto(long questionId, String type, double points, String correctAnswer, double tolerance) {}
 }

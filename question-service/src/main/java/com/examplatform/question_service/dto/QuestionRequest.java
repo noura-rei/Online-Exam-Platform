@@ -30,7 +30,12 @@ public record QuestionRequest(
         String expectedAnswer,
 
         @NotNull(message = "Options list is required")
-        List<@Valid OptionRequest> options
+        List<@Valid OptionRequest> options,
+
+        @Size(max = 100)
+        String tag,
+
+        Double tolerance
 
 ) {
 }

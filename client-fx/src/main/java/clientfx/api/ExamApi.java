@@ -36,6 +36,7 @@ public class ExamApi {
     private volatile String authToken;
     private volatile Long userId;
     private volatile String userRole;
+    private volatile String userName;
 
     public ExamApi() {
         this(
@@ -70,12 +71,18 @@ public class ExamApi {
     public String getUserRole() {
         return userRole;
     }
+    public String getUserName() {
+        return userName;
+    }
 
     public void logout() {
         this.authToken = null;
         this.userId = null;
         this.userRole = null;
+        this.userName = null;
     }
+
+
 
     public String login(String email, String password) {
         ObjectNode body = mapper.createObjectNode();
@@ -95,9 +102,44 @@ public class ExamApi {
 
         // Role, e.g. "STUDENT" / "TEACHER"
         this.userRole = node.path("role").asText(null);
+        this.userName = email == null ? "" : email.trim();
 
         return this.userRole;
     }
+    /** Administrator only: creates a login for a student or a teacher. */
+    public void createUser(String firstName, String lastName, String email, String password, String role) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("firstName", firstName);
+        body.put("lastName", lastName);
+        body.put("email", email);
+        body.put("password", password);
+        body.put("role", role);
+        sendChecked(post(examBase + "/api/users/register", body));
+    }
+
+    /** Administrator only: creates an account from a single display name. */
+    public void createUserAccount(String fullName, String login, String password, String role) {
+        String name = fullName == null ? "" : fullName.trim();
+        String firstName;
+        String lastName;
+        int space = name.indexOf(' ');
+        if (space > 0) {
+            firstName = name.substring(0, space).trim();
+            lastName = name.substring(space + 1).trim();
+        } else {
+            firstName = name;
+            lastName = "";
+        }
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("firstName", firstName);
+        body.put("lastName", lastName);
+        body.put("email", login == null ? "" : login.trim());
+        body.put("password", password);
+        body.put("role", role == null ? "STUDENT" : role.trim().toUpperCase(java.util.Locale.ROOT));
+        sendChecked(post(examBase + "/api/users/register", body));
+    }
+
     public List<JsonNode> listExams() {
         HttpRequest request = addAuth(HttpRequest.newBuilder(URI.create(examBase + "/api/exams"))
                 .timeout(Duration.ofSeconds(5))
@@ -408,7 +450,7 @@ public class ExamApi {
         ObjectNode body = mapper.createObjectNode();
         body.put("title", (title == null || title.isBlank()) ? "Custom Examination" : title.trim());
         body.put("startTime", now.minusSeconds(60).toString());
-        body.put("endTime", now.plusSeconds(24 * 3600).toString());
+        body.put("endTime", now.plusSeconds(7 * 24 * 3600).toString());
         body.put("durationMinutes", durationMinutes);
 
         ArrayNode ids = body.putArray("questionIds");

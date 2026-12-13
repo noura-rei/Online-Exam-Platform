@@ -10,8 +10,9 @@ import com.examplatform.user_service.dto.UserResponse;
 import java.util.List;
 
 public interface UserService {
-
     UserResponse register(UserRequest request);
+
+    UserResponse createUser(UserRequest request);
 
     LoginResponse login(LoginRequest request);
 
