@@ -4,6 +4,9 @@ on:
     tags:
       - 'v*' # Se déclenche quand tu crées un tag comme v1.0.0
 
+permissions:
+  contents: write # autorise le workflow à créer la release
+
 jobs:
   build-release:
     runs-on: windows-latest
@@ -11,14 +14,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
+          cache: maven
 
       - name: Build Installer with jpackage
         working-directory: ./client-fx
         run: |
-          mvn clean package
-          mvn jpackage:jpackage
+          mvn -B clean package
+          mvn -B jpackage:jpackage
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
