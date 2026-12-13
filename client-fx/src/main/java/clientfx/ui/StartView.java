@@ -19,6 +19,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
 
@@ -69,7 +71,6 @@ public class StartView {
         label.setWrapText(true);
         return label;
     }
-
 
     private StackPane buildFormPanel(ExamApi api, Consumer<SessionInfo> onStarted, Runnable onOpenTeacher) {
         Label title = new Label("Candidate & Faculty Access");
@@ -169,12 +170,26 @@ public class StartView {
                     });
         });
 
-        // ---- Faculty sample exam ----
+        // ---- Custom exam create & publish ----
         Label helper = new Label("Faculty Assessment Setup");
         helper.getStyleClass().add("section-title");
-        Label helperDesc = new Label("Initialize a standard sample examination using pre-configured items.");
+        Label helperDesc = new Label("Configure and publish an examination with your chosen title, duration, and question IDs (leave IDs blank to include all existing questions).");
         helperDesc.getStyleClass().add("muted");
         helperDesc.setWrapText(true);
+
+        TextField examTitleField = new TextField();
+        examTitleField.setPromptText("Exam title (e.g. Midterm Exam)");
+
+        TextField questionIdsField = new TextField();
+        questionIdsField.setPromptText("Question IDs (e.g. 1 or 1, 2)");
+
+        GridPane customGrid = new GridPane();
+        customGrid.setHgap(10);
+        customGrid.setVgap(8);
+        customGrid.addRow(0, new Label("Title"), examTitleField);
+        customGrid.addRow(1, new Label("Question IDs"), questionIdsField);
+        GridPane.setHgrow(examTitleField, Priority.ALWAYS);
+        GridPane.setHgrow(questionIdsField, Priority.ALWAYS);
 
         Spinner<Integer> minutes = new Spinner<>(1, 180, 30);
         minutes.setEditable(true);
@@ -184,11 +199,20 @@ public class StartView {
         create.setMinWidth(Region.USE_PREF_SIZE);
         create.disableProperty().bind(openTeacher.disableProperty()); // faculty only
         create.setOnAction(e -> {
+            List<Long> parsedIds;
+            try {
+                parsedIds = parseIdList(questionIdsField.getText());
+            } catch (IllegalArgumentException ex) {
+                setStatus(status, ex.getMessage(), "status-error");
+                return;
+            }
+            String customTitle = examTitleField.getText();
             int duration = minutes.getValue();
+
             create.disableProperty().unbind();
             create.setDisable(true);
-            setStatus(status, "Publishing sample examination...", "muted");
-            Async.run(() -> api.createDemoExam(duration),
+            setStatus(status, "Creating and publishing examination...", "muted");
+            Async.run(() -> api.createAndPublishExam(customTitle, duration, parsedIds),
                     id -> {
                         create.disableProperty().bind(openTeacher.disableProperty());
                         examId.setText(String.valueOf(id));
@@ -201,7 +225,7 @@ public class StartView {
         });
         HBox helperRow = new HBox(10, new Label("Duration (min)"), minutes, create);
         helperRow.setAlignment(Pos.CENTER_LEFT);
-        VBox setupBox = new VBox(8, helper, helperDesc, helperRow);
+        VBox setupBox = new VBox(8, helper, helperDesc, customGrid, helperRow);
         setupBox.getStyleClass().add("subcard");
 
         VBox card = new VBox(16, title, subtitle, form, actionRow, new Separator(), setupBox, status);
@@ -216,8 +240,29 @@ public class StartView {
         return panel;
     }
 
-
-
+    private static List<Long> parseIdList(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        String[] parts = raw.split(",");
+        List<Long> ids = new ArrayList<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            try {
+                long value = Long.parseLong(trimmed);
+                if (value <= 0) {
+                    throw new IllegalArgumentException("Question IDs must be positive numbers.");
+                }
+                ids.add(value);
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Invalid question ID: \"" + trimmed + "\". Use comma-separated numbers.");
+            }
+        }
+        return ids;
+    }
 
     private static void setStatus(Label label, String text, String styleClass) {
         label.getStyleClass().removeAll("muted", "status-ok", "status-error");

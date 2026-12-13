@@ -26,7 +26,9 @@ import java.util.Optional;
 public class ExamApi {
     private static final String DEFAULT_GATEWAY_URL = "http://localhost:8080";
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
     private final ObjectMapper mapper = new ObjectMapper();
     private final String examBase;
     private final String gradingBase;
@@ -80,7 +82,9 @@ public class ExamApi {
         body.put("email", email == null ? "" : email.trim());
         body.put("password", password);
 
-        JsonNode node = readBody(sendChecked(post(examBase + "/api/users/auth/login", body)));
+        String loginUrl = examBase + "/api/users/auth/login";
+        System.out.println("Logging in to: " + loginUrl);
+        JsonNode node = readBody(sendChecked(post(loginUrl, body)));
         // Token: only set if the server actually returns one
         String token = node.path("token").asText(node.path("accessToken").asText(""));
         setAuthToken(token.isBlank() ? null : token);
@@ -112,19 +116,7 @@ public class ExamApi {
     }
 
     public long createDemoExam(int durationMinutes) {
-        Instant now = Instant.now();
-        ObjectNode body = mapper.createObjectNode();
-        body.put("title", "Standard Sample Examination");
-        body.put("startTime", now.minusSeconds(3600).toString());
-        body.put("endTime", now.plusSeconds(24 * 3600).toString());
-        body.put("durationMinutes", durationMinutes);
-        ArrayNode ids = body.putArray("questionIds");
-        ids.add(1L);
-        ids.add(2L);
-
-        long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
-        sendChecked(post(examBase + "/api/exams/" + id + "/publish", null));
-        return id;
+        return createAndPublishExam("Custom Examination", durationMinutes, null);
     }
 
     public long createQuestion(ObjectNode questionPayload) {
@@ -160,8 +152,30 @@ public class ExamApi {
         if (totalRequested <= 0) {
             totalRequested = 2;
         }
-        for (long qId = 1; qId <= totalRequested; qId++) {
-            questionIds.add(qId);
+        List<Long> availableIds = new ArrayList<>();
+        if (candidates != null) {
+            for (JsonNode q : candidates) {
+                if (q != null && q.hasNonNull("id")) {
+                    availableIds.add(q.get("id").asLong());
+                }
+            }
+        }
+        if (availableIds.isEmpty()) {
+            JsonNode questions = fetchQuestions();
+            if (questions.isArray()) {
+                for (JsonNode q : questions) {
+                    if (q.hasNonNull("id")) {
+                        availableIds.add(q.get("id").asLong());
+                    }
+                }
+            }
+        }
+
+        int targetCount = totalRequested > 0 ? Math.min(totalRequested, availableIds.size()) : availableIds.size();
+        List<Long> pool = new ArrayList<>(availableIds);
+        java.util.Random rng = new java.util.Random(seed);
+        while (questionIds.size() < targetCount && !pool.isEmpty()) {
+            questionIds.add(pool.remove(rng.nextInt(pool.size())));
         }
 
         long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
@@ -280,6 +294,9 @@ public class ExamApi {
     private HttpResponse<String> sendChecked(HttpRequest request) {
         HttpResponse<String> response = send(request);
         if (response.statusCode() >= 400) {
+            System.out.println("HTTP " + response.statusCode() + " from " + response.uri()
+                    + " | Server: " + response.headers().firstValue("Server").orElse("<none>"));
+            System.out.println("Body: " + response.body());
             throw new ApiException(response.statusCode(), errorMessage(response.body()));
         }
         return response;
@@ -330,5 +347,36 @@ public class ExamApi {
             return Instant.ofEpochSecond(seconds, (long) ((s - seconds) * 1_000_000_000L));
         }
         return Instant.parse(n.asText());
+    }
+    public long createAndPublishExam(String title, int durationMinutes, List<Long> questionIds) {
+        Instant now = Instant.now();
+        ObjectNode body = mapper.createObjectNode();
+        body.put("title", (title == null || title.isBlank()) ? "Custom Examination" : title.trim());
+        body.put("startTime", now.minusSeconds(60).toString());
+        body.put("endTime", now.plusSeconds(24 * 3600).toString());
+        body.put("durationMinutes", durationMinutes);
+
+        ArrayNode ids = body.putArray("questionIds");
+        if (questionIds != null && !questionIds.isEmpty()) {
+            for (Long qId : questionIds) {
+                if (qId != null && qId > 0) {
+                    ids.add(qId);
+                }
+            }
+        } else {
+            // Fallback: fetch existing questions instead of hardcoding [1, 2]
+            JsonNode questions = fetchQuestions();
+            if (questions.isArray()) {
+                for (JsonNode q : questions) {
+                    if (q.hasNonNull("id")) {
+                        ids.add(q.get("id").asLong());
+                    }
+                }
+            }
+        }
+
+        long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
+        sendChecked(post(examBase + "/api/exams/" + id + "/publish", null));
+        return id;
     }
 }

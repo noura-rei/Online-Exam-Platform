@@ -72,7 +72,7 @@ public class JwtTokenVerifier {
             }
             String role = claimText(claims, "role");
             if (userId == null || userId.isBlank()
-                    || !("STUDENT".equals(role) || "TEACHER".equals(role))) {
+                    || !("STUDENT".equals(role) || "TEACHER".equals(role)|| "INSTRUCTOR".equals(role) || "ADMIN".equals(role))) {
                 return null;
             }
             return new VerifiedIdentity(userId, role);
