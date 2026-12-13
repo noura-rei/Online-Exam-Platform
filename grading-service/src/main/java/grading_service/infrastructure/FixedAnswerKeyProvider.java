@@ -1,14 +1,15 @@
-// FixedAnswerKeyProvider.java : TEMPORAIRE, remplacé plus tard par un appel à question-service
 package grading_service.infrastructure;
 
 import grading_service.application.AnswerKeyProvider;
 import grading_service.domain.GradableQuestion;
 import grading_service.domain.QuestionType;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
+@Profile("fixed-key")
 public class FixedAnswerKeyProvider implements AnswerKeyProvider {
 
     @Override

@@ -15,8 +15,7 @@ import javafx.stage.Stage;
 
 public class MainApp extends Application {
     private final ExamApi api = new ExamApi();
-    private final QuestionSource questions = new FixedQuestionSource();
-    private Scene scene;
+    private final QuestionSource questions = new clientfx.model.ApiQuestionSource(api);    private Scene scene;
     private ExamView activeExamView;
 
     @Override

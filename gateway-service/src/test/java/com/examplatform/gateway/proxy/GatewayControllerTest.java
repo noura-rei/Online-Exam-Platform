@@ -65,8 +65,22 @@ class GatewayControllerTest {
     }
 
     @Test
+    void unknownRoleReturnsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/exams")
+                        .header(HttpHeaders.AUTHORIZATION, bearer("GUEST", "99")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void studentCannotCreateExam() throws Exception {
         mockMvc.perform(post("/api/exams")
+                        .header(HttpHeaders.AUTHORIZATION, bearer("STUDENT", "17")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void studentCannotPublishExam() throws Exception {
+        mockMvc.perform(post("/api/exams/4/publish")
                         .header(HttpHeaders.AUTHORIZATION, bearer("STUDENT", "17")))
                 .andExpect(status().isForbidden());
     }
@@ -76,6 +90,19 @@ class GatewayControllerTest {
         mockMvc.perform(get("/api/results/exams/42/export.csv")
                         .header(HttpHeaders.AUTHORIZATION, bearer("STUDENT", "17")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void studentCanListExams() throws Exception {
+        when(httpClient.forward(any(), eq(HttpMethod.GET), any(), any()))
+                .thenReturn(org.springframework.http.ResponseEntity.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("[]".getBytes(StandardCharsets.UTF_8)));
+
+        mockMvc.perform(get("/api/exams")
+                        .header(HttpHeaders.AUTHORIZATION, bearer("STUDENT", "17")))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
     }
 
     @Test

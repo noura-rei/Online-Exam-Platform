@@ -13,11 +13,11 @@ public class MessagingConfig {
 
     @Bean
     public Queue examSubmittedQueue() {
-        return new Queue(EXAM_SUBMITTED_QUEUE, true);      // durable : survit à un redémarrage de RabbitMQ
+        return new Queue(EXAM_SUBMITTED_QUEUE, true);
     }
 
     @Bean
-    public MessageConverter messageConverter() {
-        return new JacksonJsonMessageConverter();          // envoie les objets en JSON
+    public MessageConverter jacksonJsonMessageConverter() {
+        return new JacksonJsonMessageConverter();
     }
 }

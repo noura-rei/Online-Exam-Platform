@@ -37,13 +37,12 @@ public class ExamSessionService {
         return sessions.findById(sessionId)
                 .orElseThrow(() -> new SessionNotFoundException("Session not found: " + sessionId));
     }
-
     public void saveAnswer(Long sessionId, long questionId, String value) {
         ExamSession session = get(sessionId);
         if (session.isExpired()) {
             if (session.submitIfExpired()) {
-                sessions.save(session);
-                publisher.publish(toEvent(session));
+                ExamSession saved = sessions.save(session);
+                publisher.publish(toEvent(saved));
             }
             throw new DeadlinePassedException("Exam session deadline has passed: " + sessionId);
         }
@@ -54,8 +53,8 @@ public class ExamSessionService {
     public void submit(Long sessionId) {
         ExamSession session = get(sessionId);
         if (session.submit()) {
-            sessions.save(session);
-            publisher.publish(toEvent(session));
+            ExamSession saved = sessions.save(session);
+            publisher.publish(toEvent(saved));
         }
     }
 
@@ -63,11 +62,13 @@ public class ExamSessionService {
     public void submitExpired() {
         for (ExamSession session : sessions.findInProgress()) {
             if (session.submitIfExpired()) {
-                sessions.save(session);
-                publisher.publish(toEvent(session));
+                ExamSession saved = sessions.save(session);
+                publisher.publish(toEvent(saved));
             }
         }
     }
+
+
 
     private ExamSubmittedEvent toEvent(ExamSession s) {
         return new ExamSubmittedEvent(s.getId(), s.getExamId(), s.getStudentId(), s.getAnswers());

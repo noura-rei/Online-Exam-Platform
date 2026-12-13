@@ -1,83 +1,65 @@
 package com.examplatform.user_service.controller;
 
+import com.examplatform.user_service.dto.GroupMembersRequest;
+import com.examplatform.user_service.dto.GroupRequest;
+import com.examplatform.user_service.dto.GroupResponse;
+import com.examplatform.user_service.dto.LoginRequest;
+import com.examplatform.user_service.dto.LoginResponse;
 import com.examplatform.user_service.dto.UserRequest;
 import com.examplatform.user_service.dto.UserResponse;
 import com.examplatform.user_service.service.UserService;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
     private final UserService userService;
-    private final String jwtSecret;
 
-    public UserController(
-            UserService userService,
-            @Value("${GATEWAY_JWT_SECRET:}") String jwtSecret
-    ) {
+    public UserController(UserService userService) {
         this.userService = userService;
-        this.jwtSecret = jwtSecret;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(
-            @Valid @RequestBody UserRequest request) {
-
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody UserRequest request) {
         UserResponse response = userService.register(request);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    public record LoginRequest(String email, String password) {}
+    @PostMapping("/auth/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(userService.login(request));
+    }
 
-    @PostMapping("/login")
-    public ResponseEntity> login(@RequestBody LoginRequest request) {
-        if (request == null || request.email() == null || request.email().isBlank()
-                || request.password() == null || request.password().isBlank()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    @PostMapping("/groups")
+    public ResponseEntity<GroupResponse> createGroup(@Valid @RequestBody GroupRequest request) {
+        GroupResponse response = userService.createGroup(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 
-        if (jwtSecret == null || jwtSecret.isBlank()) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    @GetMapping("/groups")
+    public ResponseEntity<List<GroupResponse>> getAllGroups() {
+        return ResponseEntity.ok(userService.getAllGroups());
+    }
 
-        UserResponse user = userService.login(request.email().trim(), request.password());
-        String roleName = user.getRole() != null ? user.getRole().name() : "STUDENT";
+    @GetMapping("/groups/{groupId}")
+    public ResponseEntity<GroupResponse> getGroupById(@PathVariable Long groupId) {
+        return ResponseEntity.ok(userService.getGroupById(groupId));
+    }
 
-        Instant now = Instant.now();
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        String token = Jwts.builder()
-                .subject(String.valueOf(user.getId()))
-                .claim("userId", user.getId())
-                .claim("role", roleName)
-                .issuedAt(Date.from(now))
-                .notBefore(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(3600)))
-                .signWith(key)
-                .compact();
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("token", token);
-        body.put("userId", user.getId());
-        body.put("role", roleName);
-        body.put("firstName", user.getFirstName());
-        body.put("lastName", user.getLastName());
-        return ResponseEntity.ok(body);
+    @PostMapping("/groups/{groupId}/members")
+    public ResponseEntity<GroupResponse> addMembers(
+            @PathVariable Long groupId,
+            @Valid @RequestBody GroupMembersRequest request) {
+        return ResponseEntity.ok(userService.addMembers(groupId, request));
     }
 }

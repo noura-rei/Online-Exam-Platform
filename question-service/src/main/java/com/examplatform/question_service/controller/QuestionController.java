@@ -2,6 +2,7 @@
 package com.examplatform.question_service.controller;
 
 import com.examplatform.question_service.dto.QuestionRequest;
+import com.examplatform.question_service.dto.QuestionAnswerKeyResponse;
 import com.examplatform.question_service.dto.QuestionResponse;
 import com.examplatform.question_service.service.QuestionService;
 
@@ -66,5 +67,9 @@ public class QuestionController {
         questionService.deleteQuestion(id);
 
         return ResponseEntity.noContent().build();
+    }
+    @GetMapping("/{id}/answer-key")
+    public ResponseEntity<QuestionAnswerKeyResponse> getAnswerKey(@PathVariable Long id) {
+        return ResponseEntity.ok(questionService.getAnswerKeyById(id));
     }
 }

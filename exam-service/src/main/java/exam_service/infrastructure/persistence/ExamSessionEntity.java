@@ -54,4 +54,18 @@ public class ExamSessionEntity {
     public Instant getDeadline() { return deadline; }
     public SessionStatus getStatus() { return status; }
     public Map<Long, String> getAnswers() { return answers; }
+    public void setDeadline(Instant deadline) {
+        this.deadline = deadline;
+    }
+
+    public void setStatus(SessionStatus status) {
+        this.status = status;
+    }
+
+    public void replaceAnswers(Map<Long, String> newAnswers) {
+        this.answers.clear();
+        if (newAnswers != null) {
+            this.answers.putAll(newAnswers);
+        }
+    }
 }
