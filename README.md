@@ -5,7 +5,6 @@ A distributed platform for online assessment, built with Java, Spring Boot micro
 **Authors:** Noura Riahi El Idrissi, Amina Sidki  
 **Supervisor:** Prof. Fahd Kalloubi, College of Computing
 
-
 ## Table of contents
 
 - [Goals](#goals)
@@ -31,19 +30,19 @@ The list below describes the target system. See [Project status](#project-status
 
 **Teacher**
 
-- Create questions and organize them by tag and difficulty
-- Build exams with random question selection
-- Schedule exams
-- View results, score distribution and per-question statistics
-- Export results to CSV
+- Create questions and organize them by tag and difficulty.
+- Build exams with random question selection.
+- Schedule exams.
+- View results, score distribution and per-question statistics.
+- Export results to CSV.
 
 **Student**
 
-- View available exams
-- Take a timed exam with a countdown and question navigation
-- Automatic answer saving every 10 seconds and recovery after closing the client
-- Automatic submission at time-out
-- View results
+- View available exams.
+- Take a timed exam with a countdown and question navigation.
+- Automatic answer saving every 10 seconds and recovery after closing the client.
+- Automatic submission at time-out.
+- View results.
 
 **Question types:** true/false, single choice, numeric with tolerance, and multiple selection with partial credit.
 
@@ -66,7 +65,7 @@ flowchart LR
 
 | Service | Responsibility | Database |
 |---|---|---|
-| API Gateway | Routing and role-based token check | none |
+| API Gateway | Routing and role-based token check | None |
 | User service | Students, teachers | PostgreSQL |
 | Question service | Question banks, tags, difficulty | PostgreSQL |
 | Exam service | Exam definitions, schedules, sessions, autosaved answers | MySQL |
@@ -117,17 +116,25 @@ docker compose up -d
 
 Run each command in a separate terminal, starting from the repository root.
 
+**Exam service**
+
 ```bash
 cd exam-service
-mvn spring-boot:run     # http://localhost:8082
+mvn spring-boot:run
 ```
+
+Available at `http://localhost:8082`.
+
+**Grading service**
 
 ```bash
 cd grading-service
-mvn spring-boot:run     # http://localhost:8084
+mvn spring-boot:run
 ```
 
-**TODO:** add the start commands and ports for the gateway, user service and question service.
+Available at `http://localhost:8084`.
+
+**TODO:** Add the start commands and ports for the gateway, user service and question service.
 
 ### 4. Start the client
 
@@ -145,7 +152,6 @@ mvn javafx:run
 | Grading | `GET /health` | Health check |
 | Grading | `GET /results/{sessionId}` | Get the result of an exam session |
 
-
 ## Testing
 
 Run the tests from a service folder:
@@ -156,12 +162,12 @@ mvn test
 
 Testing priorities:
 
-- Grading rules for each question type, including numeric tolerance and partial credit
-- Time rules with an injectable `Clock`: no answers accepted after the deadline
-- Random exam generation with a fixed seed
-- End-to-end scenario: start an exam, close and reopen the client, submit, get the grade
+- Grading rules for each question type, including numeric tolerance and partial credit.
+- Time rules with an injectable `Clock`: no answers accepted after the deadline.
+- Random exam generation with a fixed seed.
+- End-to-end scenario: start an exam, close and reopen the client, submit, get the grade.
 
-**TODO:** keep only the tests that exist, or mark the others as planned.
+**TODO:** Keep only the tests that exist, or mark the others as planned.
 
 ## CI/CD
 
@@ -169,16 +175,16 @@ GitHub Actions builds and tests the services automatically.
 
 Planned extensions:
 
-- Integration tests with Testcontainers
-- End-to-end tests with Docker Compose
-- Publishing images to GitHub Container Registry
-- Deployment over SSH
-- GitHub Release with JavaFX installers and the Compose file
+- Integration tests with Testcontainers.
+- End-to-end tests with Docker Compose.
+- Publishing images to GitHub Container Registry.
+- Deployment over SSH.
+- GitHub Release with JavaFX installers and the Compose file.
 
 ## Design practices
 
 - **Dependency injection:** `ExamSessionFactory` receives a `Clock`, so time rules can be tested.
-- **Separation of concerns:** the Exam service is split into `web`, `application`, `domain` and `infrastructure`.
+- **Separation of concerns:** The Exam service is split into `web`, `application`, `domain` and `infrastructure`.
 - **Factory:** `ExamSessionFactory` creates exam sessions.
 - **Builder:** `Exam` is constructed through a builder.
 - **State:** `SessionState` defines the behaviour of a session in each state.
@@ -187,10 +193,4 @@ Planned extensions:
 
 | Item | Status |
 |---|---|
-| Exam and grading services | Implemented |
-| RabbitMQ link between them | Verified with Docker Compose |
-| JavaFX client | Working, being refined |
-| CI (build and tests) | In place for exam and grading services |
-| Gateway, user and question services | **TODO:** confirm |
-| Database persistence | **TODO:** confirm for exams, sessions and results |
-| End-to-end tests, image publishing, deployment, release | Planned |
+| Exam and
