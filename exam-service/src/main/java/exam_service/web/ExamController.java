@@ -5,6 +5,7 @@ import exam_service.domain.Exam;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 @RestController
 @RequestMapping("/exams")
@@ -28,5 +29,16 @@ public class ExamController {
     @PostMapping("/{id}/publish")
     public Dtos.ExamResponse publish(@PathVariable Long id) {
         return Dtos.ExamResponse.from(service.publish(id));
+    }
+
+    @GetMapping("/{id}")
+    public Dtos.ExamResponse get(@PathVariable Long id) {
+        return Dtos.ExamResponse.from(service.get(id));
+    }
+    @GetMapping
+    public List<Dtos.ExamResponse> list() {
+        return service.list().stream()
+                .map(Dtos.ExamResponse::from)
+                .toList();
     }
 }

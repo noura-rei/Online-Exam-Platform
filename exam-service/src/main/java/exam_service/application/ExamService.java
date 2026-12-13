@@ -3,6 +3,7 @@ package exam_service.application;
 import exam_service.domain.Exam;
 import exam_service.domain.ExamNotFoundException;
 import org.springframework.stereotype.Service;
+import java.util.List;
 
 @Service
 public class ExamService {
@@ -20,5 +21,8 @@ public class ExamService {
 
     public Exam get(Long id) {
         return exams.findById(id).orElseThrow(() -> new ExamNotFoundException("Exam not found: " + id));
+    }
+    public List<Exam> list() {
+        return exams.findAll();
     }
 }

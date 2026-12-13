@@ -66,4 +66,19 @@ public class Exam {
             return new Exam(this);
         }
     }
+    public static Exam rehydrate(Long id, String title, Instant startTime, Instant endTime,
+                                 int durationMinutes, List<Long> questionIds, ExamStatus status) {
+        Exam exam = builder()
+                .title(title)
+                .startTime(startTime)
+                .endTime(endTime)
+                .durationMinutes(durationMinutes)
+                .questionIds(questionIds)
+                .build();
+        if (id != null) {
+            exam.assignId(id);
+        }
+        exam.status = status;
+        return exam;
+    }
 }
