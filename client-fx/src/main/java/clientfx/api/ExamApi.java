@@ -84,6 +84,25 @@ public class ExamApi {
 
 
 
+    public long createAndPublishExamWithSchedule(String title, int durationMinutes, List<Long> questionIds, java.time.Instant startTime, java.time.Instant endTime) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("title", (title == null || title.isBlank()) ? "Custom Examination" : title.trim());
+        body.put("startTime", startTime.toString());
+        body.put("endTime", endTime.toString());
+        body.put("durationMinutes", durationMinutes);
+
+        ArrayNode ids = body.putArray("questionIds");
+        if (questionIds != null) {
+            for (Long qId : questionIds) {
+                if (qId != null && qId > 0) ids.add(qId);
+            }
+        }
+
+        long id = readBody(sendChecked(post(examBase + "/api/exams", body))).get("id").asLong();
+        sendChecked(post(examBase + "/api/exams/" + id + "/publish", null));
+        return id;
+    }
+
     public String login(String email, String password) {
         ObjectNode body = mapper.createObjectNode();
         body.put("email", email == null ? "" : email.trim());
@@ -152,6 +171,9 @@ public class ExamApi {
                 result.add(item);
             }
         }
+        System.out.println("=== CE QUE LE BACKEND ENVOIE ===");
+        System.out.println(root.toPrettyString());
+        System.out.println("================================");
         return result;
     }
 

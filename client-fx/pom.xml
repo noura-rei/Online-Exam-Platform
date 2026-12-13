@@ -54,6 +54,20 @@
                     <mainClass>clientfx.Launcher</mainClass>
                 </configuration>
             </plugin>
+
+            <plugin>
+                <groupId>org.panteleyev</groupId>
+                <artifactId>jpackage-maven-plugin</artifactId>
+                <version>1.6.0</version>
+                <configuration>
+                    <name>OnlineExamPlatform</name>
+                    <appVersion>1.0.0</appVersion>
+                    <vendor>ExamPlatform</vendor>
+                    <destination>target/dist</destination>
+                    <mainClass>clientfx.MainApp</mainClass>
+                    <type>MSI</type> <!-- Pour Windows -->
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

@@ -12,7 +12,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-import java.util.List;
+import java.time.Instant;
 import java.util.function.Consumer;
 
 /** The student picks an exam, then starts or resumes it. */
@@ -35,13 +35,39 @@ public class StudentHomeView {
         Runnable load = () -> Async.run(api::listExams,
                 nodes -> {
                     exams.getItems().clear();
+                    Instant now = Instant.now();
+
                     for (JsonNode n : nodes) {
                         if ("PUBLISHED".equalsIgnoreCase(n.path("status").asText())) {
-                            exams.getItems().add(0, new ExamOption(n.path("id").asLong(),
-                                    n.path("title").asText("Exam"), n.path("durationMinutes").asInt()));
+
+                            boolean isAvailable = true;
+                            String startStr = n.path("startTime").asText("");
+                            String endStr = n.path("endTime").asText("");
+
+                            try {
+                                if (!startStr.isEmpty()) {
+                                    Instant start = Instant.parse(startStr);
+                                    if (now.isBefore(start)) isAvailable = false;
+                                }
+                                if (!endStr.isEmpty()) {
+                                    Instant end = Instant.parse(endStr);
+                                    if (now.isAfter(end)) isAvailable = false;
+                                }
+                            } catch (Exception e) {
+                                System.out.println("Date parsing error: " + e.getMessage());
+                            }
+
+                            if (isAvailable) {
+                                exams.getItems().add(0, new ExamOption(n.path("id").asLong(),
+                                        n.path("title").asText("Exam"), n.path("durationMinutes").asInt()));
+                            }
                         }
                     }
-                    status.setText("");
+                    if (exams.getItems().isEmpty()) {
+                        status.setText("No exams are currently available for you.");
+                    } else {
+                        status.setText("");
+                    }
                 },
                 err -> status.setText("Unable to load the exams. " + Async.describe(err)));
 

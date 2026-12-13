@@ -1,12 +1,10 @@
 package clientfx.ui.teacher;
-import javafx.scene.layout.StackPane;
+
 import clientfx.api.ExamApi;
 import clientfx.api.QuestionScore;
 import clientfx.api.ResultInfo;
 import clientfx.ui.Async;
 import clientfx.ui.Header;
-import javafx.geometry.Pos;
-import javafx.scene.control.ScrollPane;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -15,28 +13,19 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
-import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
-import javafx.scene.control.RadioButton;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.Spinner;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
-import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.*;
 import javafx.scene.control.cell.CheckBoxListCell;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
@@ -45,6 +34,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -67,7 +59,7 @@ public class TeacherDashboardView {
     private final ComboBox<String> topicFilter = new ComboBox<>();
     private final Label available = new Label();
     private final ListView<String> examList = new ListView<>();
-    private final ComboBox<ExamItem> resultExam = new ComboBox<>(); // <--- MAKE SURE THIS IS HERE
+    private final ComboBox<ExamItem> resultExam = new ComboBox<>();
     private final Label questionCount = new Label("0");
     private final Label examCount = new Label("0");
 
@@ -118,6 +110,7 @@ public class TeacherDashboardView {
         root.setTop(Header.of("Teacher space", api.getUserName(), api.getUserRole(), onSignOut));
         HBox stats = new HBox(12, stat(questionCount, "Questions in the bank"), stat(examCount, "Exams"));
         stats.setPadding(new Insets(14, 20, 0, 20));
+
         // Wrap stats and tabs in a VBox
         VBox centerContent = new VBox(20, stats, tabs);
         centerContent.setAlignment(Pos.TOP_CENTER);
@@ -127,7 +120,7 @@ public class TeacherDashboardView {
         StackPane wrapper = new StackPane(centerContent);
         ScrollPane scroll = new ScrollPane(wrapper);
         scroll.setFitToWidth(true);
-        scroll.setStyle("-fx-background-color: transparent;"); // Make scroll background invisible
+        scroll.setStyle("-fx-background-color: transparent;");
 
         root.setCenter(scroll);
         root.setBottom(footer);
@@ -310,11 +303,18 @@ public class TeacherDashboardView {
     private VBox buildExamTab() {
         TextField title = new TextField("Midterm exam");
         Spinner<Integer> minutes = new Spinner<>(5, 240, 30, 5);
+
+        // --- NEW: Scheduling ---
+        DatePicker startDate = new DatePicker(LocalDate.now());
+        DatePicker endDate = new DatePicker(LocalDate.now().plusDays(7));
+
         GridPane grid = new GridPane();
         grid.setHgap(14);
         grid.setVgap(12);
         grid.addRow(0, new Label("Title"), title);
         grid.addRow(1, new Label("Duration (minutes)"), minutes);
+        grid.addRow(2, new Label("Start Date"), startDate);
+        grid.addRow(3, new Label("End Date"), endDate);
 
         bank.setCellFactory(view -> new CheckBoxListCell<BankItem>(item -> item.selected) {
             @Override
@@ -344,7 +344,7 @@ public class TeacherDashboardView {
                 status.setText("Tick at least one question.");
                 return;
             }
-            publish(title.getText(), minutes.getValue(), ids, createChosen);
+            publish(title.getText(), minutes.getValue(), ids, createChosen, startDate.getValue(), endDate.getValue());
         });
 
         topicFilter.setItems(FXCollections.observableArrayList(ALL_TOPICS));
@@ -376,11 +376,10 @@ public class TeacherDashboardView {
                 status.setText("Choose how many questions you want for at least one difficulty.");
                 return;
             }
-            publish(title.getText(), minutes.getValue(), ids, createRandom);
+            publish(title.getText(), minutes.getValue(), ids, createRandom, startDate.getValue(), endDate.getValue());
         });
 
         examList.setPrefHeight(160);
-        // --- NEW: Custom cell to add a Delete button ---
 
         return card(grid,
                 section("Option 1: tick the questions you want"),
@@ -404,9 +403,13 @@ public class TeacherDashboardView {
                 + pool("MEDIUM").size() + " medium, " + pool("HARD").size() + " hard.");
     }
 
-    private void publish(String title, int minutes, List<Long> ids, Button button) {
+    private void publish(String title, int minutes, List<Long> ids, Button button, LocalDate start, LocalDate end) {
         button.setDisable(true);
-        Async.run(() -> api.createAndPublishExam(title, minutes, ids),
+        // Convert LocalDate to Instant
+        java.time.Instant startInstant = start.atStartOfDay(ZoneId.systemDefault()).toInstant();
+        java.time.Instant endInstant = end.atTime(LocalTime.MAX).atZone(ZoneId.systemDefault()).toInstant();
+
+        Async.run(() -> api.createAndPublishExamWithSchedule(title, minutes, ids, startInstant, endInstant),
                 examId -> {
                     button.setDisable(false);
                     bank.getItems().forEach(i -> i.selected.set(false));
@@ -450,7 +453,7 @@ public class TeacherDashboardView {
                                 n.path("durationMinutes").asInt()));
                     }
                     items.sort((a, b) -> Long.compare(b.id(), a.id()));
-                    examList.getItems().setAll(items.stream().map(ExamItem::toString).toList()); // <--- REVERTED
+                    examList.getItems().setAll(items.stream().map(ExamItem::toString).toList());
                     resultExam.getItems().setAll(items);
                     examCount.setText(String.valueOf(items.size()));
                 },
