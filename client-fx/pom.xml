@@ -55,17 +55,51 @@
                 </configuration>
             </plugin>
 
+            <!-- JAR de l'application dans target/input -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <outputDirectory>${project.build.directory}/input</outputDirectory>
+                </configuration>
+            </plugin>
+
+            <!-- Bibliothèques (JavaFX, Jackson) au même endroit -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/input</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Installeur Windows -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
                 <version>1.6.0</version>
                 <configuration>
                     <name>OnlineExamPlatform</name>
-                    <appVersion>1.0.0</appVersion>
+                    <appVersion>1.0.1</appVersion>
                     <vendor>ExamPlatform</vendor>
                     <destination>target/dist</destination>
-                    <mainClass>clientfx.MainApp</mainClass>
-                    <type>MSI</type> <!-- Pour Windows -->
+                    <input>${project.build.directory}/input</input>
+                    <mainJar>${project.build.finalName}.jar</mainJar>
+                    <mainClass>clientfx.Launcher</mainClass>
+                    <type>MSI</type>
+                    <winMenu>true</winMenu>
+                    <winShortcut>true</winShortcut>
                 </configuration>
             </plugin>
         </plugins>
