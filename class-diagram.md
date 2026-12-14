@@ -1,3 +1,4 @@
+```mermaid
 classDiagram
     %% Service Boundaries indicated conceptually
     namespace UserService {
@@ -159,3 +160,4 @@ classDiagram
     Grader <|-- NumericGrader : implements
     Grader <|-- MultiSelectGrader : implements
     GradingService.application.GradingService ..> Grader : uses via Factory
+```
